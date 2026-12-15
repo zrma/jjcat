@@ -7,7 +7,6 @@ describe("background refresh scheduling", () => {
     expect(
       nextRefreshDelayMs({
         active: true,
-        failureCount: 0,
         cachedAt: "2026-01-02T03:03:55Z",
         now,
       }),
@@ -15,12 +14,11 @@ describe("background refresh scheduling", () => {
     expect(
       nextRefreshDelayMs({
         active: false,
-        failureCount: 0,
         cachedAt: "2026-01-02T03:00:00Z",
         now,
       }),
     ).toBe(1_000);
-    expect(nextRefreshDelayMs({ active: false, failureCount: 0, now })).toBe(1_000);
+    expect(nextRefreshDelayMs({ active: false, now })).toBe(1_000);
   });
 
   it("backs off failures with a bounded exponential delay", () => {
@@ -28,10 +26,19 @@ describe("background refresh scheduling", () => {
   });
 
   it("plans exactly one timer per open repository", () => {
-    const plan = planRepositoryRefreshes(["one", "one", "two"], "one", {}, { two: 2 }, 0);
+    const plan = planRepositoryRefreshes(["one", "one", "two"], "one", {}, { two: 30_000 }, 0);
     expect(plan).toEqual([
       { repositoryId: "one", delayMs: 1_000 },
       { repositoryId: "two", delayMs: 30_000 },
     ]);
   });
+});
+
+it("keeps the retry deadline when another tab refreshes", () => {
+  const retryAt = { offline: 60_000 };
+  const delay = (now: number) =>
+    planRepositoryRefreshes(["offline"], null, {}, retryAt, now)[0].delayMs;
+  expect(delay(30_000)).toBe(30_000);
+  expect(delay(59_900)).toBe(100);
+  expect(delay(61_000)).toBe(0);
 });

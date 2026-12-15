@@ -239,6 +239,7 @@ enum AppErrorKind {
     NotFound,
     Storage,
     Busy,
+    Cancelled,
     Stale,
     Confirmation,
     Recovery,
@@ -1525,10 +1526,10 @@ fn current_timestamp() -> String {
 
 fn driver_error(error: DriverError) -> AppError {
     AppError {
-        kind: if error.kind == DriverErrorKind::StaleOperation {
-            AppErrorKind::Stale
-        } else {
-            AppErrorKind::Driver
+        kind: match error.kind {
+            DriverErrorKind::StaleOperation => AppErrorKind::Stale,
+            DriverErrorKind::Cancelled => AppErrorKind::Cancelled,
+            _ => AppErrorKind::Driver,
         },
         message: error.message,
     }
@@ -1544,6 +1545,15 @@ fn mutation_validation_error(error: MutationValidationError) -> AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancellation_is_distinct_from_driver_failure_on_the_wire() {
+        let error = driver_error(DriverError {
+            kind: DriverErrorKind::Cancelled,
+            message: "cancelled".into(),
+        });
+        assert_eq!(serde_json::to_value(error).unwrap()["kind"], "cancelled");
+    }
 
     #[test]
     fn history_requests_and_refreshes_respect_snapshot_identity() {

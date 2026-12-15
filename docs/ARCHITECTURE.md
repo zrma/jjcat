@@ -149,8 +149,11 @@ workspace inventory의 machine-readable core에는 fallible path metadata를 포
 실패시키지 않게 한다. 현재 workspace는 `jj root`와 current-working-copy hint를 함께 사용해
 식별한다.
 active/inactive tab은 서로 다른 bounded interval로 refresh하며 repository별 동시 query는
-하나만 허용한다. 실패는 cache를 보존하고 bounded exponential backoff를 적용한다. 일반
-query/parse 실패는 SSH 단절로 단정하지 않고 `Refresh failed`로 표시하며, transport 자체가
+하나만 허용한다. 실패는 cache를 보존하고 bounded exponential backoff를 적용한다.
+재시도 안내와 타이머는 같은 저장소별 재시도 시각을 사용한다. 다른 탭의 갱신으로
+타이머를 다시 예약할 때는 남은 시간만 기다린다. 취소 요청 후에도 실제 갱신 결과로
+활동 상태를 결정하며 드라이버가 반환한 `cancelled`는 실패 횟수에 포함하지 않는다.
+일반 query/parse 실패는 SSH 단절로 단정하지 않고 `Refresh failed`로 표시하며, transport 자체가
 사용 불가능한 상태와 구분한다.
 
 ### Developer Tool Handoff

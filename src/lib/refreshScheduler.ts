@@ -13,17 +13,16 @@ export function failureBackoffMs(failureCount: number) {
 
 export function nextRefreshDelayMs({
   active,
-  failureCount,
+  retryAt,
   cachedAt,
   now,
 }: {
   active: boolean;
-  failureCount: number;
+  retryAt?: number;
   cachedAt?: string;
   now: number;
 }) {
-  const backoff = failureBackoffMs(failureCount);
-  if (backoff) return backoff;
+  if (retryAt !== undefined) return Math.max(0, retryAt - now);
   if (!cachedAt) return MIN_DELAY_MS;
   const interval = active ? ACTIVE_INTERVAL_MS : INACTIVE_INTERVAL_MS;
   const cachedTime = Date.parse(cachedAt);
@@ -35,14 +34,14 @@ export function planRepositoryRefreshes(
   openRepositoryIds: RepositoryId[],
   selectedRepository: RepositoryId | null,
   cachedProjections: Record<RepositoryId, CachedProjection>,
-  failureCounts: Record<RepositoryId, number>,
+  retryDeadlines: Record<RepositoryId, number>,
   now: number,
 ) {
   return [...new Set(openRepositoryIds)].map((repositoryId) => ({
     repositoryId,
     delayMs: nextRefreshDelayMs({
       active: repositoryId === selectedRepository,
-      failureCount: failureCounts[repositoryId] ?? 0,
+      retryAt: retryDeadlines[repositoryId],
       cachedAt: cachedProjections[repositoryId]?.cachedAt,
       now,
     }),

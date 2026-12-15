@@ -1068,10 +1068,9 @@ export class DemoBridge {
       const timer = window.setTimeout(resolve, 650);
       controller.signal.addEventListener("abort", () => {
         window.clearTimeout(timer);
-        reject({ kind: "driver", message: "Repository refresh was cancelled." } satisfies AppError);
+        reject({ kind: "cancelled", message: "Repository refresh was cancelled." } satisfies AppError);
       });
-    });
-    this.active.delete(requestId);
+    }).finally(() => this.active.delete(requestId));
     const repository = this.snapshot.registry.repositories.find((item) => item.id === repositoryId);
     if (repository?.location.kind === "ssh") {
       throw { kind: "driver", message: "SSH repository is disconnected; cached data is still available." } satisfies AppError;

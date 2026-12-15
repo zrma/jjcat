@@ -277,7 +277,6 @@ function App() {
   const [freshIds, setFreshIds] = useState<Set<string>>(new Set());
   const [refreshing, setRefreshing] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, AppError>>({});
-  const [failureCounts, setFailureCounts] = useState<Record<string, number>>({});
   const [retryAt, setRetryAt] = useState<Record<string, number>>({});
   const [selectedChangeId, setSelectedChangeId] = useState<string | null>(null);
   const [selectedChangeDetails, setSelectedChangeDetails] = useState<ChangeRow | null>(null);
@@ -352,8 +351,6 @@ function App() {
   const tabsRef = useRef<HTMLElement>(null);
   const refreshingRef = useRef<Record<string, string>>({});
   const failureCountsRef = useRef<Record<string, number>>({});
-  const cancelledRefreshesRef = useRef<Set<string>>(new Set());
-  const refreshActivityIdsRef = useRef<Record<string, string>>({});
   const changeDetailsRequestRef = useRef(0);
   const diffRequestRef = useRef(0);
   const operationRequestRef = useRef(0);
@@ -724,6 +721,14 @@ function App() {
     };
   }, [selectedCache?.cachedAt, selectedRepository]);
 
+  const cancelRefresh = useCallback(async (requestId: string) => {
+    try {
+      await bridge.cancelRefresh(requestId);
+    } catch (error) {
+      setRepositoryActionError((error as AppError).message);
+    }
+  }, []);
+
   const refreshRepository = useCallback(
     async (
       repositoryId: string,
@@ -734,19 +739,7 @@ function App() {
       if (!registry) return;
       const activeRequest = refreshingRef.current[repositoryId];
       if (activeRequest) {
-        if (cancelActive) {
-          cancelledRefreshesRef.current.add(activeRequest);
-          const activityId = refreshActivityIdsRef.current[activeRequest];
-          if (activityId) {
-            completeActivity(
-              activityId,
-              "cancelled",
-              "Repository refresh was cancelled.",
-            );
-            delete refreshActivityIdsRef.current[activeRequest];
-          }
-          await bridge.cancelRefresh(activeRequest);
-        }
+        if (cancelActive) await cancelRefresh(activeRequest);
         return;
       }
       const repository = registry.repositories.find(
@@ -763,7 +756,6 @@ function App() {
         cancellable: true,
         requestId,
       });
-      refreshActivityIdsRef.current[requestId] = activityId;
       refreshingRef.current[repositoryId] = requestId;
       setRefreshing((current) => ({ ...current, [repositoryId]: requestId }));
       setErrors((current) => {
@@ -788,26 +780,24 @@ function App() {
         );
         setFreshIds((current) => new Set(current).add(repositoryId));
         delete failureCountsRef.current[repositoryId];
-        setFailureCounts((current) => {
-          const next = { ...current };
-          delete next[repositoryId];
-          return next;
-        });
         completeActivity(
           activityId,
           "success",
           "Repository projection refreshed.",
         );
       } catch (error) {
-        if (cancelledRefreshesRef.current.delete(requestId)) return;
         const appError = error as AppError;
+        if (appError.kind === "cancelled") {
+          completeActivity(activityId, "cancelled", "Repository refresh was cancelled.");
+          return;
+        }
         setErrors((current) => ({ ...current, [repositoryId]: appError }));
         const nextFailureCount = (failureCountsRef.current[repositoryId] ?? 0) + 1;
         failureCountsRef.current[repositoryId] = nextFailureCount;
-        setFailureCounts((current) => ({ ...current, [repositoryId]: nextFailureCount }));
+        const deadline = Date.now() + failureBackoffMs(nextFailureCount);
         setRetryAt((current) => ({
           ...current,
-          [repositoryId]: Date.now() + failureBackoffMs(nextFailureCount),
+          [repositoryId]: deadline,
         }));
         completeActivity(
           activityId,
@@ -817,7 +807,6 @@ function App() {
             : "Repository refresh failed. See the repository notice for details.",
         );
       } finally {
-        delete refreshActivityIdsRef.current[requestId];
         if (refreshingRef.current[repositoryId] === requestId) {
           delete refreshingRef.current[repositoryId];
         }
@@ -828,7 +817,7 @@ function App() {
         });
       }
     },
-    [completeActivity, registry, startActivity],
+    [cancelRefresh, completeActivity, registry, startActivity],
   );
 
   const selectRepository = useCallback(
@@ -865,16 +854,9 @@ function App() {
   const cancelActivity = useCallback(
     async (entry: ActivityEntry) => {
       if (!entry.requestId || entry.state !== "running") return;
-      cancelledRefreshesRef.current.add(entry.requestId);
-      completeActivity(
-        entry.id,
-        "cancelled",
-        "Repository refresh was cancelled.",
-      );
-      delete refreshActivityIdsRef.current[entry.requestId];
-      await bridge.cancelRefresh(entry.requestId);
+      await cancelRefresh(entry.requestId);
     },
-    [completeActivity],
+    [cancelRefresh],
   );
 
   useEffect(() => {
@@ -892,10 +874,10 @@ function App() {
   useEffect(() => {
     if (!registry) return;
     const timers = planRepositoryRefreshes(
-      registry.openRepositoryIds,
+      registry.openRepositoryIds.filter((id) => !refreshing[id]),
       registry.selectedRepository,
       registry.cachedProjections,
-      failureCounts,
+      retryAt,
       Date.now(),
     ).map(({ repositoryId, delayMs }) =>
       window.setTimeout(
@@ -904,7 +886,7 @@ function App() {
       ),
     );
     return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [failureCounts, refreshRepository, registry]);
+  }, [refreshing, refreshRepository, registry, retryAt]);
 
   useEffect(() => {
     const tabs = tabsRef.current;
@@ -1403,11 +1385,6 @@ function App() {
         return next;
       });
       delete failureCountsRef.current[repository.id];
-      setFailureCounts((current) => {
-        const next = { ...current };
-        delete next[repository.id];
-        return next;
-      });
       setRetryAt((current) => {
         const next = { ...current };
         delete next[repository.id];
