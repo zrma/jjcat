@@ -43,6 +43,10 @@
 
 ## Current Work
 
+`v0.9.31` Apple Silicon macOS beta는 **Restart to update** 후 새 앱이 다른 창 뒤에
+남는 문제를 수정한다. 이전 버전에서 시작하는 첫 업데이트의 활성화 처리와 검증 범위는
+`docs/ARCHITECTURE.md`, 업데이트 절차는 `docs/releases/v0.9.31.md`를 따른다.
+
 `v0.9.30` Apple Silicon macOS beta는 가상 루트의 상태 배지와 커밋 메시지를 분리한다.
 업데이트 절차는 `docs/releases/v0.9.30.md`를 따른다.
 
@@ -68,10 +72,6 @@ fresh public asset 6개·rolling manifest·설치 binary/서명·등록 정보 �
 main 통합 revision은 release source와 구분하며 제품 소스의 동일성을 확인했다.
 소유 계약은 `docs/ARCHITECTURE.md`, 배포 계약은 `docs/releases/v0.9.25.md`, 검증 범위는
 `docs/completed-milestones.md`다.
-
-업데이트 뒤 창 표시 문제가 재현되면 window visibility와 instance activation 경로를
-별도로 확인한다. 이번 설치 검증은 기존 창 활성화 후 수행했으며 최초 창 연결 실패
-원인은 확정하지 않았다.
 
 이전 milestone은 종료했다. `v0.9.24` Apple Silicon macOS beta의 scoped history
 expansion 수정과 공개 배포·updater 설치를 검증했다. 클릭한 fold만 펼치며 선택 context

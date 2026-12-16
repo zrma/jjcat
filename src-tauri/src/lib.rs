@@ -6,6 +6,8 @@ mod handoff;
 pub mod mutation;
 mod process;
 mod registry;
+#[cfg(any(target_os = "macos", all(unix, test)))]
+mod restart;
 #[cfg(target_os = "macos")]
 mod single_instance;
 mod ssh_config;
@@ -87,15 +89,25 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("failed to build jjcat");
 
-    app.run(|_app_handle, _event| {
-        #[cfg(target_os = "macos")]
-        if let tauri::RunEvent::Ready = _event
-            && let Some(main_window) = _app_handle.get_webview_window("main")
-        {
-            let _ = main_window.show();
-            let _ = main_window.set_focus();
+    #[cfg(target_os = "macos")]
+    let mut restarting = false;
+    #[cfg(target_os = "macos")]
+    app.run(move |app_handle, event| match event {
+        tauri::RunEvent::Ready => {
+            if let Some(main_window) = app_handle.get_webview_window("main") {
+                let _ = main_window.show();
+                let _ = main_window.set_focus();
+                restart::activate_if_backgrounded();
+            }
         }
+        tauri::RunEvent::ExitRequested { code, .. } => {
+            restarting = code == Some(tauri::RESTART_EXIT_CODE);
+        }
+        tauri::RunEvent::Exit if restarting => restart::open_in_foreground(app_handle),
+        _ => {}
     });
+    #[cfg(not(target_os = "macos"))]
+    app.run(|_, _| {});
 }
 
 fn app_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {

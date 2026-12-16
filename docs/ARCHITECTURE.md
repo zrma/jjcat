@@ -231,11 +231,21 @@ inspector tab은 flat segmented surface와 명시적 separator/selected state를
 native shell은 blank titlebar drag와 8방향 edge/corner resize hit area를 제공한다.
 main window의 size, position과 maximized state는 Tauri window-state plugin이 app-owned
 local data로 저장하고 quit/relaunch와 updater restart 뒤 복원한다.
-macOS main application window는 native Tauri `RunEvent::Ready`에서 show 뒤 focus해 regular
-GUI launch와 updater relaunch 모두 incoming binary가 직접 전면 presentation을 소유한다.
-별도 diff Quick Look window는 이 path의 target이 아니다. `v0.9.9`가 남길 수 있는 legacy
-one-shot foreground intent는 main frontend startup에서 제거하지만 activation precondition으로
-사용하지 않는다.
+macOS에서 **Restart to update**를 누르면 Tauri의 재시작 종료 코드를 확인하고, 단일
+인스턴스 소켓이 정리된 `Exit` 단계에서 교체된 앱 번들을 `open -n`으로 실행한다.
+Tauri 2.12의 기본 재시작 경로에 있는 백그라운드 옵션 `-g`는 사용하지 않는다.
+실행이 성공하면 Tauri 리소스를 정리하고 종료한다. 번들 경로를 확인할 수 없거나 실행이
+실패하면 Tauri가 기본 재시작을 처리한다. 일반 종료와 자동 업데이트 확인은 이 경로를 거치지 않는다.
+
+이전 버전은 여전히 백그라운드 실행을 요청할 수 있다. 새 앱은 `RunEvent::Ready`에서
+main 창을 표시하고 포커스를 준다. 앱이 아직 비활성 상태이고 숨겨지지 않았으며 같은
+번들 ID의 실행 사본이 하나면 `NSWorkspace`에 기존 앱의 활성화를 한 번 요청한다.
+Quick Look 창과 이후의 포커스 이동에는 개입하지 않는다. 이전 버전의 활성화 표식은
+시작할 때 제거하며 활성화 조건으로 사용하지 않는다.
+
+회귀 검증은 격리된 번들을 교체하고 Tauri의 재시작 호출 전후로 프로세스가 바뀌는지,
+새 프로세스가 전면 앱이면서 화면의 첫 일반 창을 소유하는지 확인한다. 이전 버전의
+재시작 경로와 새 경로를 각각 확인한다. 창이 보이는 것만으로는 통과로 판정하지 않는다.
 overview는 author/committer, refs와 identity, 전체 commit message와 changed files를 같은
 고정 inspector에서 읽게 한다. graph/history와 inspector 사이의 separator는 pointer drag,
 위/아래 방향키, Home/End와 double-click reset을 지원하며 양쪽 작업면의 최소 높이를 보존한다.

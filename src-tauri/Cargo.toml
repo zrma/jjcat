@@ -1,6 +1,6 @@
 [package]
 name = "jjcat"
-version = "0.9.30"
+version = "0.9.31"
 description = "A local and remote repository manager for Jujutsu"
 license = "Apache-2.0"
 edition = "2024"
@@ -35,6 +35,9 @@ uuid = { version = "1.24", features = ["serde", "v4", "v5"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSRunningApplication", "NSWorkspace", "block2"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 tauri-plugin-single-instance = "2"

@@ -1865,13 +1865,14 @@ dependencies = [
 
 [[package]]
 name = "jjcat"
-version = "0.9.30"
+version = "0.9.31"
 dependencies = [
  "base64 0.22.1",
  "fs2",
  "glob",
  "libc",
  "minisign-verify 0.2.5",
+ "objc2-app-kit",
  "regex",
  "semver",
  "serde",
