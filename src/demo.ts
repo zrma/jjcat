@@ -161,7 +161,7 @@ function projection(repositoryId: string, cachedAt: string, limit = 200): Cached
       parents: ["000000000010"],
     }),
     ...fixtureHistory,
-    change("000000000000", "000000000000", "(root)", 2880, { empty: true }),
+    change("000000000000", "000000000000", "", 2880, { empty: true }),
   ];
   return {
     cachedAt,

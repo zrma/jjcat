@@ -5,6 +5,6 @@ export function isRootCommit(commitId: string) {
   return /^0+$/.test(commitId);
 }
 
-export function changeSummary(change: Pick<ChangeRow, "commitId" | "summary">) {
-  return isRootCommit(change.commitId) ? "Root" : change.summary || "(no description)";
+export function changeSummary(change: Pick<ChangeRow, "summary">) {
+  return change.summary || "(no description)";
 }

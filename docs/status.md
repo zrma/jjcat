@@ -11,6 +11,9 @@ copy를 만든다. 별도 closeout 검사는 보조 workspace·참조 없는 hea
 
 ## Current Milestone
 
+`v0.9.30` Apple Silicon macOS beta는 가상 루트의 상태 배지와 커밋 메시지를 분리한다.
+업데이트 절차는 `docs/releases/v0.9.30.md`를 따른다.
+
 `v0.9.29` Apple Silicon macOS beta는 가상 루트 시각이 접힌 이력의 날짜 범위에 포함되던
 문제를 수정한다. 업데이트 절차는 `docs/releases/v0.9.29.md`를 따른다.
 

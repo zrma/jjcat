@@ -1,4 +1,4 @@
-import { changeSummary } from "./commit";
+import { changeSummary, isRootCommit } from "./commit";
 import type { ChangeRow } from "../types";
 
 export type HistoryView = "all" | "working-copy" | "conflicts";
@@ -15,6 +15,7 @@ export function filterChanges(
     if (!query) return true;
     return [
       changeSummary(change),
+      isRootCommit(change.commitId) ? "Root" : "",
       change.description ?? "",
       change.author,
       change.authorEmail ?? "",

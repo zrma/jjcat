@@ -77,7 +77,7 @@ describe("change history filters", () => {
   });
 });
 
-it("finds the virtual root by its displayed name", () => {
+it("finds the virtual root by its badge even with an empty message", () => {
   const root = { ...changes[1], summary: "", parents: [], commitId: "000000000000" };
   expect(filterChanges([...changes, root], "all", "Root")).toEqual([root]);
 });

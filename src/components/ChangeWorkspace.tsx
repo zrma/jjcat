@@ -1342,6 +1342,7 @@ function ChangeRows({
             </span>
             <span className="change-description">
               <span className="change-summary">{changeSummary(change)}</span>
+              {isRoot && <strong>Root</strong>}
               {change.workingCopy && <strong>Working Copy</strong>}
               {!change.workingCopy && (change.workspaceCopies?.length ?? 0) > 0 && (
                 <strong
@@ -1640,7 +1641,7 @@ function ChangeOverview({ change }: { change?: ChangeRow }) {
     );
   }
   const isRoot = isRootCommit(change.commitId);
-  const description = isRoot ? "Root" : (change.description || changeSummary(change)).trimEnd();
+  const description = (change.description || changeSummary(change)).trimEnd();
   const [subject, ...messageLines] = description.split("\n");
   const messageBody = messageLines.join("\n").replace(/^\n/, "");
   const authorTimestamp = change.authorTimestamp || change.updatedAt;
@@ -1652,11 +1653,11 @@ function ChangeOverview({ change }: { change?: ChangeRow }) {
         <section className="commit-message" aria-label="Full commit message">
           <header>
             <span>Commit message</span>
-            {(change.workingCopy || change.conflict || change.empty) && (
+            {(isRoot || change.workingCopy || change.conflict || change.empty) && (
               <span className="commit-state" aria-label="Change state">
                 {change.workingCopy && <span className="working">Working copy</span>}
                 {change.conflict && <span className="conflict">Conflicted</span>}
-                {change.empty && <span>Empty change</span>}
+                {isRoot ? <span>Root</span> : change.empty && <span>Empty change</span>}
               </span>
             )}
           </header>
