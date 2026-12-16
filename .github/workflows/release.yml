@@ -9,7 +9,12 @@ permissions:
   contents: write
 
 jobs:
+  restart:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/macos-restart.yml
   macos:
+    needs: restart
     name: macOS Apple Silicon prerelease
     runs-on: macos-15
     steps:

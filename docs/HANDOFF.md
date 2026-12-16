@@ -43,6 +43,9 @@
 
 ## Current Work
 
+macOS 재시작 회귀 검사는 관련 `main` 변경과 모든 릴리스 태그에서 실행한다.
+실패하면 배포를 중단하고 `docs/PUBLICATION.md`의 절차로 재현한다.
+
 `v0.9.31` Apple Silicon macOS beta는 **Restart to update** 후 새 앱이 다른 창 뒤에
 남는 문제를 수정한다. 이전 버전에서 시작하는 첫 업데이트의 활성화 처리와 검증 범위는
 `docs/ARCHITECTURE.md`, 업데이트 절차는 `docs/releases/v0.9.31.md`를 따른다.

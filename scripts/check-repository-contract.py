@@ -40,6 +40,11 @@ REQUIRED_PATHS = (
     "scripts/tests/test_updater_tools.py",
     "scripts/tests/test_vcs_state.py",
     "scripts/verify-macos-release.sh",
+    "scripts/verify-macos-restart.py",
+    "scripts/restart-smoke/Probe.swift",
+    "scripts/restart-smoke/trigger/index.html",
+    "scripts/restart-smoke/trigger/restart.js",
+    ".github/workflows/macos-restart.yml",
     "scripts/verify-updater-manifest.py",
     ".github/workflows/ci.yml",
     ".github/workflows/release.yml",
@@ -266,6 +271,18 @@ for fragment in (
 ):
     if fragment not in release_workflow:
         fail(f"release workflow is missing {fragment!r}")
+
+restart_workflow = read(".github/workflows/macos-restart.yml")
+if not re.search(
+    r"^  restart:\n    permissions:\n      contents: read\n"
+    r"    uses: \./\.github/workflows/macos-restart\.yml\n  macos:\n    needs: restart$",
+    release_workflow, re.MULTILINE,
+):
+    fail("macOS release must depend on the restart workflow")
+if ("  workflow_call:" not in restart_workflow
+        or not restart_workflow.rstrip().endswith("      - run: scripts/verify-macos-restart.py")
+        or "continue-on-error" in restart_workflow):
+    fail("native restart verification must be mandatory")
 
 credential_preflight = release_workflow.index("name: Require beta updater credentials")
 updater_configuration = release_workflow.index("name: Configure signed beta updater")

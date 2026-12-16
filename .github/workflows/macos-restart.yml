@@ -1,0 +1,39 @@
+name: macOS restart
+
+on:
+  workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/macos-restart.yml"
+      - ".github/workflows/release.yml"
+      - "scripts/verify-macos-restart.py"
+      - "scripts/restart-smoke/**"
+      - "src-tauri/**"
+      - "src/appUpdater.ts"
+      - "src/main.tsx"
+      - "package.json"
+      - "pnpm-lock.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  restart:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.24.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: scripts/verify-macos-restart.py

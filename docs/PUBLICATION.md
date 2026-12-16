@@ -73,6 +73,22 @@ push, tag/release, visibility 변경과 history rewrite는 각각 별도의 외�
   workflow log에 포함하지 않는다.
 - 사용자가 Gatekeeper를 끄거나 quarantine attribute를 제거하도록 안내하지 않는다.
 
+## macOS 재시작 배포 조건
+
+Release는 같은 커밋의 `macos-restart.yml`이 성공해야 빌드와 게시를 시작한다.
+검증 작업에는 읽기 권한만 부여하며 서명 키를 전달하지 않는다. 관련 의존성, 네이티브
+코드와 검사 절차가 main에서 바뀔 때도 실행한다.
+
+로그인된 macOS 데스크톱에서 `pnpm install --frozen-lockfile`, `pnpm build`,
+`scripts/verify-macos-restart.py` 순으로 재현한다. 검사 중 창을 전환하지 않는다.
+임시 앱 ID를 공유하는 두 번들을 같은 소스로 빌드한다. 첫 앱은 테스트 화면에서
+업데이터의 Tauri 재시작 명령을 호출하고, 교체된 앱은 제품 화면을 사용한다.
+
+기존 프로세스가 종료된 뒤 원래 경로의 새 프로세스 하나가 전면 앱과 첫 일반 창을
+모두 소유해야 한다. 다른 앱으로 전환한 뒤에도 포커스가 유지되어야 한다.
+GUI 세션 부재, 시간 초과나 검사 실패를 건너뛰지 않는다. 서명된 파일의 다운로드와
+설치, 이전 버전에서의 업그레이드는 별도로 검증한다.
+
 ## macOS Developer Identity Decision
 
 Decision status: deferred, not planned work.
