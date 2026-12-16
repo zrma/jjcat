@@ -6,6 +6,8 @@ import {
   DIFF_VIEW_MODE_STORAGE_KEY,
   INSPECTOR_HEIGHT_RATIO_STORAGE_KEY,
   loadDiffViewMode,
+  loadHistoryMode,
+  saveHistoryMode,
   loadInspectorHeightRatio,
   loadWhitespaceMode,
   saveDiffViewMode,
@@ -152,4 +154,14 @@ describe("inspector height preferences", () => {
     expect(() => saveInspectorHeightRatio(0.5, storage)).not.toThrow();
     expect(() => clearInspectorHeightRatio(storage)).not.toThrow();
   });
+});
+
+it("persists the history mode and falls back to adaptive", () => {
+  const storage = storageWith("compact");
+  expect(loadHistoryMode(storage)).toBe("compact");
+  saveHistoryMode("expanded", storage);
+  expect(storage.setItem).toHaveBeenCalledWith("jjcat.historyMode", "expanded");
+  expect(loadHistoryMode(storageWith("expanded"))).toBe("expanded");
+  expect(loadHistoryMode(storageWith("unknown"))).toBe("adaptive");
+  expect(loadHistoryMode(null)).toBe("adaptive");
 });

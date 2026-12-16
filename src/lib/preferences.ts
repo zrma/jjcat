@@ -126,3 +126,29 @@ export function clearInspectorHeightRatio(
     // Preferences must not prevent the repository cockpit from loading.
   }
 }
+
+export type HistoryMode = "adaptive" | "expanded" | "compact";
+const HISTORY_MODE_KEY = "jjcat.historyMode";
+
+export function loadHistoryMode(
+  storage: PreferenceStorage | null = browserPreferenceStorage(),
+): HistoryMode {
+  try {
+    const value = storage?.getItem(HISTORY_MODE_KEY);
+    if (value === "expanded" || value === "compact") return value;
+  } catch {
+    // 저장소 접근이 차단돼도 기본 모드로 시작한다.
+  }
+  return "adaptive";
+}
+
+export function saveHistoryMode(
+  mode: HistoryMode,
+  storage: PreferenceStorage | null = browserPreferenceStorage(),
+) {
+  try {
+    storage?.setItem(HISTORY_MODE_KEY, mode);
+  } catch {
+    // 현재 세션의 선택은 유지한다.
+  }
+}

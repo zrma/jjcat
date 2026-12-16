@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChangeRow } from "../types";
-import { foldHistory, revealHistoryFold, updateHistoryExpansion, type HistoryExpansion, HISTORY_REVEAL_STEP } from "./historyFolding";
+import { recentHistoryCount, hiddenTimeRange, foldHistory, revealHistoryFold, updateHistoryExpansion, type HistoryExpansion, HISTORY_REVEAL_STEP } from "./historyFolding";
 
 function change(
   changeId: string,
@@ -324,5 +324,58 @@ describe("scoped history expansion", () => {
     expect(folds(18, all)[0].hiddenCount).toBe(11);
     expect(folds(18, all)[1]).toMatchObject({ shownCount: 23, hiddenCount: 40 });
     expect(rows(0, empty())).toHaveLength(4);
+  });
+});
+
+describe("adaptive history", () => {
+  const linear = (size: number) => Array.from({ length: size }, (_, i) =>
+    change(String(i), { parents: [String(i + 1)], workingCopy: i === 0 }),
+  );
+  const adaptive = (changes: ChangeRow[], count = 15) =>
+    foldHistory(changes, undefined, new Set(), true, [], count);
+
+  it("reserves a bounded share of the viewport, excluding the working copy", () => {
+    expect([4, 10, 15, 20, 25, 30].map(recentHistoryCount)).toEqual([8, 8, 11, 15, 18, 20]);
+    const data = linear(200);
+    expect(adaptive(data)[16]).toMatchObject({ kind: "fold", hiddenCount: 184 });
+    data[0].workingCopy = false;
+    expect(adaptive(data)[15]).toMatchObject({ kind: "fold", hiddenCount: 185 });
+  });
+
+  it("only folds six or more ordinary rows", () => {
+    expect(adaptive(linear(21)).every(row => row.kind === "change")).toBe(true);
+    expect(adaptive(linear(22)).at(-1)).toMatchObject({ kind: "fold", hiddenCount: 6 });
+  });
+
+  it("retains merges, forks and reference neighborhoods outside the recent prefix", () => {
+    const data = linear(100);
+    data[30].parents.push("50");
+    data[70].tags = ["v1"];
+    data[85].conflict = true;
+    const visible = adaptive(data).filter(row => row.kind === "change").map(row => row.sourceIndex);
+    expect(visible).toEqual(expect.arrayContaining([29, 30, 31, 49, 50, 51, 69, 70, 71, 85]));
+    expect(visible).not.toContain(42);
+  });
+
+  it("does not fold across a switch between parallel lines of history", () => {
+    const data = linear(90);
+    data[20].parents = ["50"];
+    data[35].parents = ["65"];
+    const visible = adaptive(data).filter(row => row.kind === "change").map(row => row.sourceIndex);
+    expect(visible).toEqual(expect.arrayContaining([20, 21, 35, 36, 50, 65]));
+  });
+
+  it("uses actual hidden timestamps after partial reveal, even out of order", () => {
+    const data = linear(30);
+    const now = Date.parse("2026-01-02T00:00:00Z");
+    data[26].updatedAt = "2026-01-01T22:00:00Z";
+    data[27].updatedAt = "invalid";
+    data[28].updatedAt = "2025-12-29T00:00:00Z";
+    data[29].updatedAt = "2026-01-01T20:00:00Z";
+    const fold = adaptive(data).find(row => row.kind === "fold")!;
+    const revealed = revealHistoryFold(data, new Set(), fold, 10);
+    const next = foldHistory(data, undefined, revealed, true, [], 15).find(row => row.kind === "fold")!;
+    expect(hiddenTimeRange(data, next, now)).toBe("2h ago – 4d ago");
+    expect(hiddenTimeRange(data, { ...next, shownCount: next.totalCount }, now)).toBe("");
   });
 });

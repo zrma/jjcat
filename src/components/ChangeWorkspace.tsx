@@ -37,6 +37,8 @@ import {
 } from "../lib/rebaseTopology";
 import {
   foldHistory,
+  hiddenTimeRange,
+  recentHistoryCount,
   updateHistoryExpansion,
   type HistoryExpansion,
   HISTORY_REVEAL_STEP,
@@ -79,6 +81,9 @@ import {
   type HistoryDragIntent,
 } from "../lib/historyDrag";
 import {
+  loadHistoryMode,
+  saveHistoryMode,
+  type HistoryMode,
   clearInspectorHeightRatio,
   loadInspectorHeightRatio,
   saveInspectorHeightRatio,
@@ -97,7 +102,6 @@ interface ChangeWorkspaceProps extends HistoryPagingProps {
   changes: ChangeRow[];
   selectedChange?: ChangeRow;
   workingCopyMode: boolean;
-  compactHistory: boolean;
   workingCopyFileCount: number;
   onSelect: (changeId: string) => void;
   refreshing: boolean;
@@ -154,7 +158,6 @@ export function ChangeWorkspace({
   changes,
   selectedChange,
   workingCopyMode,
-  compactHistory,
   workingCopyFileCount,
   onSelect,
   refreshing,
@@ -190,6 +193,7 @@ export function ChangeWorkspace({
   const inspectorRef = useRef<HTMLElement>(null);
   const changeActionButtonRef = useRef<HTMLButtonElement>(null);
   const splitterBoundsRef = useRef({ min: 0, max: 0 });
+  const [resizing, setResizing] = useState(false);
   const splitterDragRef = useRef<{
     pointerId: number;
     startY: number;
@@ -223,6 +227,7 @@ export function ChangeWorkspace({
 
   const clearSplitterDrag = useCallback(() => {
     splitterDragRef.current = null;
+    setResizing(false);
     document.body.classList.remove("workspace-resizing");
   }, []);
 
@@ -344,7 +349,7 @@ export function ChangeWorkspace({
         historyFiltered={historyFiltered}
         onLoadOlder={onLoadOlder}
         changes={changes}
-        compactHistory={compactHistory}
+        resizing={resizing}
         selected={selectedChange?.changeId}
         onSelect={onSelect}
         refreshing={refreshing}
@@ -406,6 +411,7 @@ export function ChangeWorkspace({
             inspectorRef.current?.getBoundingClientRect().height ??
             currentInspectorHeight;
           splitterBoundsRef.current = measuredBounds;
+          setResizing(true);
           splitterDragRef.current = {
             pointerId: event.pointerId,
             startY: event.clientY,
@@ -686,7 +692,7 @@ function ChangeLog({
   historyFiltered,
   onLoadOlder,
   changes,
-  compactHistory,
+  resizing,
   selected,
   onSelect,
   refreshing,
@@ -695,7 +701,7 @@ function ChangeLog({
   onLaunchMutation,
 }: HistoryPagingProps & {
   changes: ChangeRow[];
-  compactHistory: boolean;
+  resizing: boolean;
   selected?: string;
   onSelect: (changeId: string) => void;
   refreshing: boolean;
@@ -705,6 +711,9 @@ function ChangeLog({
 }) {
   const scrollRef = useRef<HTMLElement>(null);
   const [viewport, setViewport] = useState({ height: 600, scrollTop: 0 });
+  const [mode, setMode] = useState<HistoryMode>(() => loadHistoryMode());
+  const [adaptiveCount, setAdaptiveCount] = useState(8);
+  const recentCount = mode === "adaptive" ? adaptiveCount : 0;
   const [expansion, setExpansion] = useState<HistoryExpansion>({
     revealedChangeIds: new Set(), contextAnchorChangeIds: new Set(),
   });
@@ -716,10 +725,11 @@ function ChangeLog({
         changes,
         selected,
         expansion.revealedChangeIds,
-        compactHistory,
+        !historyFiltered && mode !== "expanded",
         [...expansion.contextAnchorChangeIds],
+        recentCount,
       ),
-    [changes, compactHistory, expansion, selected],
+    [changes, historyFiltered, mode, recentCount, expansion, selected],
   );
   const virtualized = foldItems.length >= VIRTUALIZATION_THRESHOLD;
   const dag = useMemo(() => layoutDag(changes), [changes]);
@@ -736,16 +746,30 @@ function ChangeLog({
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
-    const updateHeight = () =>
+    let timer: number | undefined;
+    const measureRows = () => {
+      const height = Math.max(0, element.clientHeight - HISTORY_HEADER_HEIGHT);
+      setAdaptiveCount(recentHistoryCount(Math.floor(height / HISTORY_ROW_HEIGHT)));
+    };
+    if (!resizing) measureRows();
+    const updateHeight = () => {
       setViewport((current) => ({
         ...current,
         height: Math.max(0, element.clientHeight - HISTORY_HEADER_HEIGHT),
       }));
+      if (!resizing) {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(measureRows, 150);
+      }
+    };
     updateHeight();
     const observer = new ResizeObserver(updateHeight);
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [changes.length === 0]);
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [changes.length === 0, resizing]);
 
   useLayoutEffect(() => {
     const element = scrollRef.current;
@@ -889,11 +913,29 @@ function ChangeLog({
           setViewport((current) => ({ ...current, scrollTop }));
         }}
       >
-        <div className="log-header" aria-hidden="true">
+        <div className="log-header">
           <span className="col-graph" />
           <span className="col-change">Change</span>
           <span className="col-refs">Refs</span>
-          <span className="col-description">Description</span>
+          <span className="col-description">
+            Description
+            {!historyFiltered && (
+              <select
+                className="history-mode"
+                aria-label="History display mode"
+                value={mode}
+                onChange={(event) => {
+                  const next = event.currentTarget.value as HistoryMode;
+                  setMode(next);
+                  saveHistoryMode(next);
+                }}
+              >
+                <option value="adaptive">Adaptive</option>
+                <option value="expanded">Expanded</option>
+                <option value="compact">Compact</option>
+              </select>
+            )}
+          </span>
           <span className="col-author">Author</span>
           <span className="col-commit">Commit</span>
           <span className="col-updated">Updated</span>
@@ -919,7 +961,7 @@ function ChangeLog({
               pendingFoldFocus.current = { sourceIndex: fold.startIndex, key: historyKey };
               scrollRef.current?.focus({ preventScroll: true });
             }
-            setExpansion((current) => updateHistoryExpansion(changes, current, fold, count, selected));
+            setExpansion((current) => updateHistoryExpansion(changes, current, fold, count, selected, recentCount));
           }}
         />
       </section>
@@ -1110,6 +1152,7 @@ function ChangeRows({
           return (
             <HistoryFoldRow
               fold={item}
+              timeRange={hiddenTimeRange(changes, item)}
               virtualized={virtualized}
               displayIndex={displayIndex}
               dagWidth={dagWidth}
@@ -1331,6 +1374,7 @@ function ChangeRows({
 
 function HistoryFoldRow({
   fold,
+  timeRange,
   virtualized,
   displayIndex,
   dagWidth,
@@ -1338,12 +1382,17 @@ function HistoryFoldRow({
   onReveal,
 }: {
   fold: Extract<HistoryFoldItem, { kind: "fold" }>;
+  timeRange: string;
   virtualized: boolean;
   displayIndex: number;
   dagWidth: number;
   previewLanes?: readonly number[];
   onReveal: (id: string, count: number, keyboard: boolean) => void;
 }) {
+  const summary = fold.hiddenCount > 0
+    ? [`${fold.hiddenCount} ${fold.hiddenCount === 1 ? "change" : "changes"} hidden`, timeRange, fold.shownCount ? `${fold.shownCount} shown` : ""]
+        .filter(Boolean).join(" · ")
+    : `${fold.totalCount} changes expanded`;
   const revealCount = Math.min(
     fold.totalCount,
     fold.shownCount + HISTORY_REVEAL_STEP,
@@ -1354,11 +1403,7 @@ function HistoryFoldRow({
       style={virtualized ? { top: displayIndex * HISTORY_ROW_HEIGHT } : undefined}
       role="row"
       data-fold-start={fold.startIndex}
-      aria-label={
-        fold.hiddenCount > 0
-          ? `${fold.hiddenCount} changes hidden`
-          : `${fold.totalCount} changes expanded`
-      }
+      aria-label={summary}
     >
       <span className="history-fold-graph" style={{ width: dagWidth }}>
         {previewLanes && previewLanes.length > 0 && (
@@ -1376,14 +1421,7 @@ function HistoryFoldRow({
         <i aria-hidden="true">~</i>
       </span>
       <span className="history-fold-summary">
-        <span>
-          {fold.hiddenCount > 0
-            ? `${fold.hiddenCount} changes hidden`
-            : `${fold.totalCount} changes expanded`}
-          {fold.shownCount > 0 &&
-            fold.hiddenCount > 0 &&
-            ` · ${fold.shownCount} shown`}
-        </span>
+        <span title={summary}>{summary}</span>
         <span className="history-fold-actions">
           {fold.hiddenCount > 0 && (
             <button

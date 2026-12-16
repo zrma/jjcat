@@ -1,8 +1,33 @@
+import { relativeTime } from "./format";
 import type { ChangeRow } from "../types";
 
 export const HISTORY_REVEAL_STEP = 10;
 const ANCHOR_CONTEXT = 1;
-const MIN_FOLD_SIZE = 4;
+const MIN_FOLD_SIZE = 6;
+
+export function recentHistoryCount(availableRows: number) {
+  return Math.min(20, Math.max(8, Math.floor(availableRows * 0.75)));
+}
+
+export function hiddenTimeRange(
+  changes: ChangeRow[],
+  fold: Extract<HistoryFoldItem, { kind: "fold" }>,
+  now = Date.now(),
+) {
+  // 그래프 순서와 갱신 시각 순서는 다를 수 있다.
+  let oldest = Infinity;
+  let newest = -Infinity;
+  for (let i = fold.startIndex + fold.shownCount; i <= fold.endIndex; i++) {
+    const time = Date.parse(changes[i].updatedAt);
+    if (!Number.isFinite(time)) continue;
+    oldest = Math.min(oldest, time);
+    newest = Math.max(newest, time);
+  }
+  if (!Number.isFinite(newest)) return "";
+  const from = relativeTime(new Date(newest).toISOString(), now);
+  const to = relativeTime(new Date(oldest).toISOString(), now);
+  return from === to ? from : `${from} – ${to}`;
+}
 
 export type HistoryFoldItem =
   | {
@@ -68,6 +93,7 @@ export function updateHistoryExpansion(
   fold: Extract<HistoryFoldItem, { kind: "fold" }>,
   count: number,
   selectedChangeId?: string,
+  recentCount = 0,
 ): HistoryExpansion {
   const revealedChangeIds = revealHistoryFold(changes, current.revealedChangeIds, fold, count);
   const anchors = new Set(current.contextAnchorChangeIds);
@@ -80,7 +106,7 @@ export function updateHistoryExpansion(
     anchors.add(selectedChangeId);
   }
   // 양옆의 펼침이 모두 접힌 경계는 해제한다. 현재 선택의 문맥은 foldHistory가 노출한다.
-  const anchoredFolds = foldHistory(changes, undefined, revealedChangeIds, true, [...anchors])
+  const anchoredFolds = foldHistory(changes, undefined, revealedChangeIds, true, [...anchors], recentCount)
     .filter(item => item.kind === "fold");
   const contextAnchorChangeIds = new Set([...anchors].filter(id => {
     const index = changes.findIndex(change => change.changeId === id);
@@ -97,6 +123,7 @@ export function foldHistory(
   revealedChangeIds: ReadonlySet<string>,
   enabled = true,
   additionalAnchorChangeIds: readonly string[] = [],
+  recentCount = 0,
 ): HistoryFoldItem[] {
   if (!enabled || changes.length === 0) {
     return changes.map((change, sourceIndex) => ({
@@ -109,8 +136,26 @@ export function foldHistory(
   const visible = Array.from({ length: changes.length }, () => false);
   const additionalAnchors = new Set(additionalAnchorChangeIds);
   const anchors = new Set<number>([0]);
+  const childCounts = new Map<string, number>();
+  for (const change of changes) {
+    for (const parent of new Set(change.parents)) {
+      childCounts.set(parent, (childCounts.get(parent) ?? 0) + 1);
+    }
+  }
+  let recent = 0;
   changes.forEach((change, index) => {
+    if (recent < recentCount) {
+      visible[index] = true;
+      if (!change.workingCopy) recent++;
+    }
+    const children = childCounts.get(change.changeId) ?? 0;
+    // 인접한 두 행이 서로 다른 계보이면 한 구간으로 접지 않는다.
+    const next = changes[index + 1];
+    const crossesLane = next && change.parents.length === 1 && change.parents[0] !== next.changeId;
     if (
+      crossesLane ||
+      change.parents.length > 1 || children > 1 ||
+      (children === 0 && change.parents.length > 0) ||
       isReferenceAnchor(change) ||
       additionalAnchors.has(change.changeId)
     ) {

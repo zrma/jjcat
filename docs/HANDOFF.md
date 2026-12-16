@@ -43,6 +43,9 @@
 
 ## Current Work
 
+`v0.9.28` Apple Silicon macOS 베타는 히스토리 기본 모드를 Adaptive로 설정한다.
+접기 규칙은 `docs/ARCHITECTURE.md`, 업데이트 절차는 `docs/releases/v0.9.28.md`를 따른다.
+
 `v0.9.27` Apple Silicon macOS beta는 `zip` 보안 패치가 반영된 소스에서 빌드한다.
 `v0.9.26`에서의 업데이트 절차는 `docs/releases/v0.9.27.md`를 따른다.
 

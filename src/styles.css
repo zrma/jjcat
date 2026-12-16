@@ -7072,3 +7072,25 @@ body.workspace-resizing {
   opacity: 0.55;
   cursor: default;
 }
+
+.log-header .col-description {
+  justify-content: space-between;
+}
+
+.history-mode {
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.history-mode:hover,
+.history-mode:focus-visible {
+  color: var(--text-primary);
+  border-color: currentColor;
+}

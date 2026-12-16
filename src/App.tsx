@@ -2366,9 +2366,6 @@ function App() {
               }}
               selectedChange={selectedChange}
               workingCopyMode={historyView === "working-copy"}
-              compactHistory={
-                historyView === "all" && searchQuery.trim().length === 0
-              }
               workingCopyFileCount={repositoryNavigation.workingCopyFiles}
               onSelect={setSelectedChangeId}
               refreshing={selectedState === "refreshing"}

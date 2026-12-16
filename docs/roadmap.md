@@ -46,6 +46,7 @@ History pagination을 `v0.9.22`로 배포하고 공개 artifact·native updater�
 - [x] operation log와 read-only undo eligibility surface
 - [x] reference/conflict navigation과 resizable overview/changes/operations inspector
 - [x] working copy file tree/diff 작업면과 changed-file count
+- [x] 패널 높이에 맞춘 최근 이력, 분기·병합 보존, 구간별 시간 범위와 표시 모드 저장
 - [x] reference-centered history folding과 구간별 progressive reveal/collapse
 - [x] 선택 경계 이동·아래쪽 추가 펼침에서 명시적 reveal 유지와 구간별 Collapse
 - [x] 선택 context 경계를 보존하는 구간별 펼침과 반대쪽 접힘 유지

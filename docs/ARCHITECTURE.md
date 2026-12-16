@@ -178,9 +178,15 @@ fold control과 다른 panel에서 발생한 selection 갱신은 focus를 빼앗
 키보드 fold activation은 원래 source 위치를 기억해 다음 control로 포커스를 이어 간다.
 구간 병합과 가상 window 교체 뒤에도 대상 control을 화면에 표시하고 포커스하며, control이
 없어지면 선택 행으로 복귀한다. pointer activation은 기존 scroll 동작을 유지한다.
-`All Changes`는 working copy, current/other workspace copy, local/remote bookmark, revision
-tag와 conflict를 reference anchor로 삼고 각 anchor의 인접 change를 기본 노출한다. anchor에서 떨어진 연속
-구간은 실제 projection을 삭제하지 않고 `~` fold row로 축약한다. 사용자는 각 구간에서 10개씩,
+`All Changes`의 기본 `Adaptive`는 작업 사본을 제외한 최근 변경을 가용 행의 75%만큼
+연속 표시한다. 소수점은 버리고 8~20개로 제한한다. 패널을 드래그하는 동안 접힘 기준은
+유지하고 놓으면 다시 계산한다. `Compact`는 최근 행 수 보장 없이 기준점 중심으로 접고,
+`Expanded`와 필터 결과는 불러온 행을 전부 표시한다. 표시 모드는 앱 전체에 저장한다.
+
+작업 사본, 다른 워크스페이스, 북마크, 태그, 충돌, 분기·병합과 계보 전환 지점 및
+그 인접 행은 유지한다. 나머지 연속 구간은 6개 이상일 때만 `~` 행으로 축약한다.
+갱신 시각은 그래프 순서와 다를 수 있어 숨은 행의 가장 이른 시각과 가장 늦은 시각으로
+범위를 표시한다. 펼친 행은 시간 범위에서 제외한다. 사용자는 각 구간에서 10개씩,
 전체를 펼치거나 다시 접을 수 있다. `Show all`은 클릭한 fold의 범위만 펼치며 선택 행을
 사이에 둔 반대쪽 fold의 접힘은 유지한다. 펼칠 때 구간을 나누던 선택 context anchor를
 함께 보존해 선택 이동으로 인접 행이 다시 접히거나 control 위치·개수가 바뀌지 않는다.
