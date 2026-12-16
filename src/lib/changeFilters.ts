@@ -1,3 +1,4 @@
+import { changeSummary } from "./commit";
 import type { ChangeRow } from "../types";
 
 export type HistoryView = "all" | "working-copy" | "conflicts";
@@ -13,7 +14,7 @@ export function filterChanges(
     if (historyView === "conflicts" && !change.conflict) return false;
     if (!query) return true;
     return [
-      change.summary,
+      changeSummary(change),
       change.description ?? "",
       change.author,
       change.authorEmail ?? "",

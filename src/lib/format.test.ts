@@ -10,6 +10,11 @@ describe("projection formatting", () => {
     expect(relativeTime("2026-07-19T12:00:00Z", now)).toBe("2d ago");
   });
 
+  it("switches from elapsed days to whole years at 365 days", () => {
+    const ago = (days: number) => relativeTime(new Date(now - days * 86_400_000).toISOString(), now);
+    expect([364, 365, 729, 730].map(ago)).toEqual(["364d ago", "1y ago", "1y ago", "2y ago"]);
+  });
+
   it("formats valid absolute timestamps and rejects invalid values", () => {
     expect(absoluteTime("2026-07-21T12:00:00Z")).toContain("2026");
     expect(absoluteTime("not-a-date")).toBe("Unknown time");

@@ -22,6 +22,7 @@ import {
   Maximize2,
   UserRound,
 } from "lucide-react";
+import { changeSummary, isRootCommit } from "../lib/commit";
 import { absoluteTime, relativeTime } from "../lib/format";
 import {
   changedDagLanesInRange,
@@ -1163,6 +1164,7 @@ function ChangeRows({
           );
         }
         const { change, sourceIndex } = item;
+        const isRoot = isRootCommit(change.commitId);
         const bookmarkDrag =
           activeDrag?.kind === "bookmarkMove" ? activeDrag : null;
         const isBookmarkDropTarget =
@@ -1216,7 +1218,7 @@ function ChangeRows({
               }
               if (
                 event.button !== 0 ||
-                /^0+$/.test(change.commitId) ||
+                isRoot ||
                 event.pointerType === "touch"
               ) {
                 return;
@@ -1339,7 +1341,7 @@ function ChangeRows({
               />
             </span>
             <span className="change-description">
-              <span className="change-summary">{change.summary || "(no description)"}</span>
+              <span className="change-summary">{changeSummary(change)}</span>
               {change.workingCopy && <strong>Working Copy</strong>}
               {!change.workingCopy && (change.workspaceCopies?.length ?? 0) > 0 && (
                 <strong
@@ -1362,9 +1364,9 @@ function ChangeRows({
                 </strong>
               )}
             </span>
-            <span className="change-author">{change.author || "—"}</span>
+            <span className="change-author">{isRoot ? "—" : change.author || "—"}</span>
             <code className="change-commit col-commit">{change.commitId}</code>
-            <span className="change-updated">{relativeTime(change.updatedAt)}</span>
+            <span className="change-updated">{isRoot ? "—" : relativeTime(change.updatedAt)}</span>
           </div>
         );
       })}
@@ -1523,7 +1525,7 @@ function DagSvg({
   width: number;
   className?: string;
 }) {
-  const isRoot = /^0+$/.test(change.commitId);
+  const isRoot = isRootCommit(change.commitId);
   const isWorkspaceCopy = (change.workspaceCopies?.length ?? 0) > 0;
   const nodeX = laneX(layout.lane);
   return (
@@ -1637,11 +1639,8 @@ function ChangeOverview({ change }: { change?: ChangeRow }) {
       </aside>
     );
   }
-  const description = (
-    change.description ||
-    change.summary ||
-    "(no description)"
-  ).trimEnd();
+  const isRoot = isRootCommit(change.commitId);
+  const description = isRoot ? "Root" : (change.description || changeSummary(change)).trimEnd();
   const [subject, ...messageLines] = description.split("\n");
   const messageBody = messageLines.join("\n").replace(/^\n/, "");
   const authorTimestamp = change.authorTimestamp || change.updatedAt;
@@ -1665,22 +1664,26 @@ function ChangeOverview({ change }: { change?: ChangeRow }) {
           {messageBody && <pre>{messageBody}</pre>}
         </section>
         <div className="overview-summary-grid">
-          <section className="identity-stack" aria-label="Commit identities">
-            <Identity
-              label="Author"
-              icon={<UserRound aria-hidden="true" />}
-              name={change.author || "Unknown author"}
-              email={change.authorEmail}
-              timestamp={authorTimestamp}
-            />
-            <Identity
-              label="Committer"
-              icon={<GitCommitHorizontal aria-hidden="true" />}
-              name={change.committer || change.author || "Unknown committer"}
-              email={change.committerEmail}
-              timestamp={committerTimestamp}
-            />
-          </section>
+          {isRoot ? (
+            <p>Jujutsu’s virtual root has no author or commit date.</p>
+          ) : (
+            <section className="identity-stack" aria-label="Commit identities">
+              <Identity
+                label="Author"
+                icon={<UserRound aria-hidden="true" />}
+                name={change.author || "Unknown author"}
+                email={change.authorEmail}
+                timestamp={authorTimestamp}
+              />
+              <Identity
+                label="Committer"
+                icon={<GitCommitHorizontal aria-hidden="true" />}
+                name={change.committer || change.author || "Unknown committer"}
+                email={change.committerEmail}
+                timestamp={committerTimestamp}
+              />
+            </section>
+          )}
           <section className="commit-facts" aria-label="Commit references">
             <Detail
               label="Refs"

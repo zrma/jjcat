@@ -76,3 +76,8 @@ describe("change history filters", () => {
     expect(filterChanges(changes, "all", "v0.9.15")).toEqual([changes[2]]);
   });
 });
+
+it("finds the virtual root by its displayed name", () => {
+  const root = { ...changes[1], summary: "", parents: [], commitId: "000000000000" };
+  expect(filterChanges([...changes, root], "all", "Root")).toEqual([root]);
+});

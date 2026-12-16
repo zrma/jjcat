@@ -7,7 +7,8 @@ export function relativeTime(value: string, now = Date.now()): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  if (days < 365) return `${days}d ago`;
+  return `${Math.floor(days / 365)}y ago`;
 }
 
 export function absoluteTime(value: string): string {

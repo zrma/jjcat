@@ -1,3 +1,4 @@
+import { changeSummary } from "../lib/commit";
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -335,7 +336,7 @@ export function MutationDialog({
                 <div className="mutation-subject">
                   <span>Selected change</span>
                   <code>{contextChange.changeId}</code>
-                  <strong>{contextChange.summary || "(no description)"}</strong>
+                  <strong>{changeSummary(contextChange)}</strong>
                 </div>
               )}
 
@@ -654,7 +655,7 @@ function ChangeSelect({
           )
           .map((change) => (
             <option value={change.commitId} key={change.commitId}>
-              {change.changeId} · {change.summary || "(no description)"}
+              {change.changeId} · {changeSummary(change)}
             </option>
           ))}
       </select>

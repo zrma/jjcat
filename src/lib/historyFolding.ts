@@ -1,3 +1,4 @@
+import { isRootCommit } from "./commit";
 import { relativeTime } from "./format";
 import type { ChangeRow } from "../types";
 
@@ -18,6 +19,7 @@ export function hiddenTimeRange(
   let oldest = Infinity;
   let newest = -Infinity;
   for (let i = fold.startIndex + fold.shownCount; i <= fold.endIndex; i++) {
+    if (isRootCommit(changes[i].commitId)) continue;
     const time = Date.parse(changes[i].updatedAt);
     if (!Number.isFinite(time)) continue;
     oldest = Math.min(oldest, time);

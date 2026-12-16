@@ -365,6 +365,19 @@ describe("adaptive history", () => {
     expect(visible).toEqual(expect.arrayContaining([20, 21, 35, 36, 50, 65]));
   });
 
+  it("excludes only the virtual root while retaining the first real commit", () => {
+    const data = linear(30);
+    const now = Date.parse("2026-01-02T00:00:00Z");
+    data[28].updatedAt = "2025-12-01T00:00:00Z";
+    data[29] = change("29", { commitId: "0".repeat(40), updatedAt: "1970-01-01T00:00:00Z" });
+    const fold = adaptive(data).find(row => row.kind === "fold")!;
+    expect(hiddenTimeRange(data, fold, now)).toBe("1d ago – 32d ago");
+    const last = { ...fold, shownCount: fold.totalCount - 1, hiddenCount: 1 };
+    expect(hiddenTimeRange(data, last, now)).toBe("");
+    data[29].commitId = "0".repeat(39) + "1";
+    expect(hiddenTimeRange(data, last, now)).toBe("56y ago");
+  });
+
   it("uses actual hidden timestamps after partial reveal, even out of order", () => {
     const data = linear(30);
     const now = Date.parse("2026-01-02T00:00:00Z");
