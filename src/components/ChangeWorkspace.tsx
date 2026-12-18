@@ -98,16 +98,7 @@ interface HistoryPagingProps {
   onLoadOlder: () => void;
 }
 
-interface ChangeWorkspaceProps extends HistoryPagingProps {
-  repositoryId: string;
-  changes: ChangeRow[];
-  selectedChange?: ChangeRow;
-  workingCopyMode: boolean;
-  workingCopyFileCount: number;
-  onSelect: (changeId: string) => void;
-  refreshing: boolean;
-  changeDetailsLoading: boolean;
-  changeDetailsError: string | null;
+interface FilePanelProps {
   selectedFilePath: string | null;
   diff: FileDiffProjection | null;
   diffLoading: boolean;
@@ -128,6 +119,23 @@ interface ChangeWorkspaceProps extends HistoryPagingProps {
   onRevealFile: (path: string) => void;
   onCopyFilePath: (path: string) => void;
   onOpenFileTimeline: (change: ChangeRow, path: string) => void;
+  onLaunchMutation: (launch: MutationLaunch) => void;
+}
+
+interface ChangeFilesProps extends FilePanelProps {
+  change?: ChangeRow;
+}
+
+interface ChangeWorkspaceProps extends HistoryPagingProps, FilePanelProps {
+  repositoryId: string;
+  changes: ChangeRow[];
+  selectedChange?: ChangeRow;
+  workingCopyMode: boolean;
+  workingCopyFileCount: number;
+  onSelect: (changeId: string) => void;
+  refreshing: boolean;
+  changeDetailsLoading: boolean;
+  changeDetailsError: string | null;
   inspectorView: InspectorView;
   onInspectorViewChange: (view: InspectorView) => void;
   operationLog: OperationLogProjection | null;
@@ -137,7 +145,6 @@ interface ChangeWorkspaceProps extends HistoryPagingProps {
   rebaseSourceCommitId: string | null;
   onRequestUndo: (operationId: string) => void;
   onRequestRedo: (operationId: string) => void;
-  onLaunchMutation: (launch: MutationLaunch) => void;
 }
 
 const VIRTUALIZATION_THRESHOLD = 40;
@@ -314,29 +321,33 @@ export function ChangeWorkspace({
       ? selectedChange
       : changes.find((change) => change.changeId === changeActionMenu?.changeId);
 
+  const changeFilesProps: ChangeFilesProps = {
+    change: selectedChange,
+    selectedFilePath,
+    diff,
+    diffLoading,
+    diffError,
+    diffViewMode,
+    whitespaceMode,
+    onSelectFile,
+    onDiffViewModeChange,
+    onWhitespaceModeChange,
+    onOpenDiffQuickLook,
+    canRevealFiles,
+    onOpenFileInEditor,
+    onRevealFile,
+    onCopyFilePath,
+    onOpenFileTimeline,
+    onLaunchMutation,
+  };
+
   if (workingCopyMode) {
     return (
       <WorkingCopyWorkspace
-        change={selectedChange}
         fileCount={workingCopyFileCount}
         loading={changeDetailsLoading}
         error={changeDetailsError}
-        selectedFilePath={selectedFilePath}
-        diff={diff}
-        diffLoading={diffLoading}
-        diffError={diffError}
-        diffViewMode={diffViewMode}
-        whitespaceMode={whitespaceMode}
-        onSelectFile={onSelectFile}
-        onDiffViewModeChange={onDiffViewModeChange}
-        onWhitespaceModeChange={onWhitespaceModeChange}
-        onOpenDiffQuickLook={onOpenDiffQuickLook}
-        canRevealFiles={canRevealFiles}
-        onOpenFileInEditor={onOpenFileInEditor}
-        onRevealFile={onRevealFile}
-        onCopyFilePath={onCopyFilePath}
-        onOpenFileTimeline={onOpenFileTimeline}
-        onLaunchMutation={onLaunchMutation}
+        {...changeFilesProps}
       />
     );
   }
@@ -551,25 +562,7 @@ export function ChangeWorkspace({
               <p>{changeDetailsError}</p>
             </aside>
           ) : (
-            <ChangeInspector
-              change={selectedChange}
-              selectedFilePath={selectedFilePath}
-              diff={diff}
-              diffLoading={diffLoading}
-              diffError={diffError}
-              diffViewMode={diffViewMode}
-              whitespaceMode={whitespaceMode}
-              onSelectFile={onSelectFile}
-              onDiffViewModeChange={onDiffViewModeChange}
-              onWhitespaceModeChange={onWhitespaceModeChange}
-              onOpenDiffQuickLook={onOpenDiffQuickLook}
-              canRevealFiles={canRevealFiles}
-              onOpenFileInEditor={onOpenFileInEditor}
-              onRevealFile={onRevealFile}
-              onCopyFilePath={onCopyFilePath}
-              onOpenFileTimeline={onOpenFileTimeline}
-              onLaunchMutation={onLaunchMutation}
-            />
+            <ChangeInspector {...changeFilesProps} />
           )}
         </div>
       </section>
@@ -592,48 +585,11 @@ function WorkingCopyWorkspace({
   fileCount,
   loading,
   error,
-  selectedFilePath,
-  diff,
-  diffLoading,
-  diffError,
-  diffViewMode,
-  whitespaceMode,
-  onSelectFile,
-  onDiffViewModeChange,
-  onWhitespaceModeChange,
-  onOpenDiffQuickLook,
-  canRevealFiles,
-  onOpenFileInEditor,
-  onRevealFile,
-  onCopyFilePath,
-  onOpenFileTimeline,
-  onLaunchMutation,
-}: {
-  change?: ChangeRow;
+  ...fileProps
+}: ChangeFilesProps & {
   fileCount: number;
   loading: boolean;
   error: string | null;
-  selectedFilePath: string | null;
-  diff: FileDiffProjection | null;
-  diffLoading: boolean;
-  diffError: string | null;
-  diffViewMode: DiffViewMode;
-  whitespaceMode: WhitespaceMode;
-  onSelectFile: (path: string) => void;
-  onDiffViewModeChange: (mode: DiffViewMode) => void;
-  onWhitespaceModeChange: (mode: WhitespaceMode) => void;
-  onOpenDiffQuickLook: (
-    change: ChangeRow,
-    selectedFilePath: string,
-    viewMode: DiffViewMode,
-    whitespaceMode: WhitespaceMode,
-  ) => void;
-  canRevealFiles: boolean;
-  onOpenFileInEditor: (path: string) => void;
-  onRevealFile: (path: string) => void;
-  onCopyFilePath: (path: string) => void;
-  onOpenFileTimeline: (change: ChangeRow, path: string) => void;
-  onLaunchMutation: (launch: MutationLaunch) => void;
 }) {
   return (
     <section className="working-copy-workspace" aria-label="Working copy files">
@@ -661,25 +617,7 @@ function WorkingCopyWorkspace({
             <p>{error}</p>
           </aside>
         ) : (
-          <ChangeFiles
-            change={change}
-            selectedFilePath={selectedFilePath}
-            diff={diff}
-            diffLoading={diffLoading}
-            diffError={diffError}
-            diffViewMode={diffViewMode}
-            whitespaceMode={whitespaceMode}
-            onSelectFile={onSelectFile}
-            onDiffViewModeChange={onDiffViewModeChange}
-            onWhitespaceModeChange={onWhitespaceModeChange}
-            onOpenDiffQuickLook={onOpenDiffQuickLook}
-            canRevealFiles={canRevealFiles}
-            onOpenFileInEditor={onOpenFileInEditor}
-            onRevealFile={onRevealFile}
-            onCopyFilePath={onCopyFilePath}
-            onOpenFileTimeline={onOpenFileTimeline}
-            onLaunchMutation={onLaunchMutation}
-          />
+          <ChangeFiles change={change} {...fileProps} />
         )}
       </div>
     </section>
@@ -1563,70 +1501,11 @@ function DagSvg({
   );
 }
 
-function ChangeInspector({
-  change,
-  selectedFilePath,
-  diff,
-  diffLoading,
-  diffError,
-  diffViewMode,
-  whitespaceMode,
-  onSelectFile,
-  onDiffViewModeChange,
-  onWhitespaceModeChange,
-  onOpenDiffQuickLook,
-  canRevealFiles,
-  onOpenFileInEditor,
-  onRevealFile,
-  onCopyFilePath,
-  onOpenFileTimeline,
-  onLaunchMutation,
-}: {
-  change?: ChangeRow;
-  selectedFilePath: string | null;
-  diff: FileDiffProjection | null;
-  diffLoading: boolean;
-  diffError: string | null;
-  diffViewMode: DiffViewMode;
-  whitespaceMode: WhitespaceMode;
-  onSelectFile: (path: string) => void;
-  onDiffViewModeChange: (mode: DiffViewMode) => void;
-  onWhitespaceModeChange: (mode: WhitespaceMode) => void;
-  onOpenDiffQuickLook: (
-    change: ChangeRow,
-    selectedFilePath: string,
-    viewMode: DiffViewMode,
-    whitespaceMode: WhitespaceMode,
-  ) => void;
-  canRevealFiles: boolean;
-  onOpenFileInEditor: (path: string) => void;
-  onRevealFile: (path: string) => void;
-  onCopyFilePath: (path: string) => void;
-  onOpenFileTimeline: (change: ChangeRow, path: string) => void;
-  onLaunchMutation: (launch: MutationLaunch) => void;
-}) {
+function ChangeInspector(props: ChangeFilesProps) {
   return (
     <div className="change-inspector">
-      <ChangeOverview change={change} />
-      <ChangeFiles
-        change={change}
-        selectedFilePath={selectedFilePath}
-        diff={diff}
-        diffLoading={diffLoading}
-        diffError={diffError}
-        diffViewMode={diffViewMode}
-        whitespaceMode={whitespaceMode}
-        onSelectFile={onSelectFile}
-        onDiffViewModeChange={onDiffViewModeChange}
-        onWhitespaceModeChange={onWhitespaceModeChange}
-        onOpenDiffQuickLook={onOpenDiffQuickLook}
-        canRevealFiles={canRevealFiles}
-        onOpenFileInEditor={onOpenFileInEditor}
-        onRevealFile={onRevealFile}
-        onCopyFilePath={onCopyFilePath}
-        onOpenFileTimeline={onOpenFileTimeline}
-        onLaunchMutation={onLaunchMutation}
-      />
+      <ChangeOverview change={props.change} />
+      <ChangeFiles {...props} />
     </div>
   );
 }
@@ -1734,30 +1613,7 @@ function ChangeFiles({
   onCopyFilePath,
   onOpenFileTimeline,
   onLaunchMutation,
-}: {
-  change?: ChangeRow;
-  selectedFilePath: string | null;
-  diff: FileDiffProjection | null;
-  diffLoading: boolean;
-  diffError: string | null;
-  diffViewMode: DiffViewMode;
-  whitespaceMode: WhitespaceMode;
-  onSelectFile: (path: string) => void;
-  onDiffViewModeChange: (mode: DiffViewMode) => void;
-  onWhitespaceModeChange: (mode: WhitespaceMode) => void;
-  onOpenDiffQuickLook: (
-    change: ChangeRow,
-    selectedFilePath: string,
-    viewMode: DiffViewMode,
-    whitespaceMode: WhitespaceMode,
-  ) => void;
-  canRevealFiles: boolean;
-  onOpenFileInEditor: (path: string) => void;
-  onRevealFile: (path: string) => void;
-  onCopyFilePath: (path: string) => void;
-  onOpenFileTimeline: (change: ChangeRow, path: string) => void;
-  onLaunchMutation: (launch: MutationLaunch) => void;
-}) {
+}: ChangeFilesProps) {
   const fileListRef = useRef<HTMLElement>(null);
   const [fileContextMenu, setFileContextMenu] = useState<{
     path: string;
