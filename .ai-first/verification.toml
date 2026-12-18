@@ -1,0 +1,7 @@
+schema_version = 1
+
+[[checks]]
+id = "native-check"
+argv = ["scripts/check.sh"]
+coverage = ["저장소 계약·프론트엔드·Rust·Python 검사. 네이티브 재시작과 출고 제외"]
+timeout_seconds = 1800
