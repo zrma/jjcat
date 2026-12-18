@@ -190,6 +190,21 @@ pub struct RegistrySnapshot {
     recovery_notice: Option<String>,
 }
 
+impl RegistrySnapshot {
+    fn load(store: &RegistryStore) -> Result<Self, AppError> {
+        let loaded = store.load().map_err(storage_error)?;
+        Ok(Self {
+            registry: loaded.registry,
+            recovery_notice: recovery_notice(loaded.recovered_corrupt_state),
+        })
+    }
+
+    fn save(self, store: &RegistryStore) -> Result<Self, AppError> {
+        store.save(&self.registry).map_err(storage_error)?;
+        Ok(self)
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RepositoryDraft {
@@ -250,7 +265,7 @@ enum AppErrorKind {
 #[tauri::command]
 pub async fn load_registry(state: State<'_, AppState>) -> Result<RegistrySnapshot, AppError> {
     let store = state.store.lock().await;
-    snapshot_from_load(store.load().map_err(storage_error)?)
+    RegistrySnapshot::load(&store)
 }
 
 #[tauri::command]
@@ -743,32 +758,16 @@ pub async fn register_repository(
             message: "selected folder is neither a Jujutsu nor Git repository".into(),
         })?;
     let store = state.store.lock().await;
-    let loaded = store.load().map_err(storage_error)?;
-    let mut registry = loaded.registry;
-    let repository_id = repository.id.clone();
-    if let Some(existing) = registry
-        .repositories
-        .iter_mut()
-        .find(|existing| existing.id == repository.id)
-    {
-        existing.display_name = repository.display_name;
-        existing.readiness = repository.readiness;
-    } else {
-        registry.repositories.push(repository);
-    }
-    if matches!(
-        registry_repository(&registry, &repository_id)?.readiness,
-        RepositoryReadiness::Ready
-    ) {
+    let mut snapshot = RegistrySnapshot::load(&store)?;
+    let registry = &mut snapshot.registry;
+    let ready = repository.readiness == RepositoryReadiness::Ready;
+    let repository_id = registry.upsert_repository(repository);
+    if ready {
         registry
             .open_repository(&repository_id, current_timestamp())
             .map_err(domain_error)?;
     }
-    store.save(&registry).map_err(storage_error)?;
-    Ok(RegistrySnapshot {
-        registry,
-        recovery_notice: recovery_notice(loaded.recovered_corrupt_state),
-    })
+    snapshot.save(&store)
 }
 
 #[tauri::command]
@@ -794,8 +793,8 @@ pub async fn register_repository_source(
         .await
         .map_err(driver_error)?;
     let store = state.store.lock().await;
-    let loaded = store.load().map_err(storage_error)?;
-    let mut registry = loaded.registry;
+    let mut snapshot = RegistrySnapshot::load(&store)?;
+    let registry = &mut snapshot.registry;
     let source_id = source.id.clone();
     registry.upsert_repository_source(source);
     registry
@@ -805,11 +804,7 @@ pub async fn register_repository_source(
             repositories,
         })
         .map_err(domain_error)?;
-    store.save(&registry).map_err(storage_error)?;
-    Ok(RegistrySnapshot {
-        registry,
-        recovery_notice: recovery_notice(loaded.recovered_corrupt_state),
-    })
+    snapshot.save(&store)
 }
 
 #[tauri::command]
@@ -836,8 +831,8 @@ pub async fn scan_repository_source(
         .await
         .map_err(driver_error)?;
     let store = state.store.lock().await;
-    let loaded = store.load().map_err(storage_error)?;
-    let mut registry = loaded.registry;
+    let mut snapshot = RegistrySnapshot::load(&store)?;
+    let registry = &mut snapshot.registry;
     if !registry
         .repository_sources
         .iter()
@@ -855,11 +850,7 @@ pub async fn scan_repository_source(
             repositories,
         })
         .map_err(domain_error)?;
-    store.save(&registry).map_err(storage_error)?;
-    Ok(RegistrySnapshot {
-        registry,
-        recovery_notice: recovery_notice(loaded.recovered_corrupt_state),
-    })
+    snapshot.save(&store)
 }
 
 #[tauri::command]
@@ -869,8 +860,8 @@ pub async fn open_discovered_repository(
     state: State<'_, AppState>,
 ) -> Result<RegistrySnapshot, AppError> {
     let store = state.store.lock().await;
-    let loaded = store.load().map_err(storage_error)?;
-    let mut registry = loaded.registry;
+    let mut snapshot = RegistrySnapshot::load(&store)?;
+    let registry = &mut snapshot.registry;
     let discovered = registry
         .source_catalogs
         .get(&source_id)
@@ -891,25 +882,11 @@ pub async fn open_discovered_repository(
     let repository = RepositoryRecord::new(discovered.display_name, discovered.location)
         .map_err(domain_input_error)?
         .with_readiness(discovered.readiness);
-    let repository_id = repository.id.clone();
-    if let Some(existing) = registry
-        .repositories
-        .iter_mut()
-        .find(|existing| existing.id == repository.id)
-    {
-        existing.display_name = repository.display_name;
-        existing.readiness = repository.readiness;
-    } else {
-        registry.repositories.push(repository);
-    }
+    let repository_id = registry.upsert_repository(repository);
     registry
         .open_repository(&repository_id, current_timestamp())
         .map_err(domain_error)?;
-    store.save(&registry).map_err(storage_error)?;
-    Ok(RegistrySnapshot {
-        registry,
-        recovery_notice: recovery_notice(loaded.recovered_corrupt_state),
-    })
+    snapshot.save(&store)
 }
 
 #[tauri::command]
@@ -918,19 +895,15 @@ pub async fn remove_repository_source(
     state: State<'_, AppState>,
 ) -> Result<RegistrySnapshot, AppError> {
     let store = state.store.lock().await;
-    let loaded = store.load().map_err(storage_error)?;
-    let mut registry = loaded.registry;
+    let mut snapshot = RegistrySnapshot::load(&store)?;
+    let registry = &mut snapshot.registry;
     if !registry.remove_repository_source(&source_id) {
         return Err(AppError {
             kind: AppErrorKind::NotFound,
             message: "repository source is not registered".into(),
         });
     }
-    store.save(&registry).map_err(storage_error)?;
-    Ok(RegistrySnapshot {
-        registry,
-        recovery_notice: recovery_notice(loaded.recovered_corrupt_state),
-    })
+    snapshot.save(&store)
 }
 
 #[tauri::command]
@@ -939,10 +912,10 @@ pub async fn select_repository(
     state: State<'_, AppState>,
 ) -> Result<RegistrySnapshot, AppError> {
     let store = state.store.lock().await;
-    let loaded = store.load().map_err(storage_error)?;
-    let mut registry = loaded.registry;
+    let mut snapshot = RegistrySnapshot::load(&store)?;
+    let registry = &mut snapshot.registry;
     if matches!(
-        registry_repository(&registry, &repository_id)?.readiness,
+        registry_repository(registry, &repository_id)?.readiness,
         RepositoryReadiness::GitOnly
     ) {
         return Err(git_only_repository_error());
@@ -950,11 +923,7 @@ pub async fn select_repository(
     registry
         .open_repository(&repository_id, current_timestamp())
         .map_err(domain_error)?;
-    store.save(&registry).map_err(storage_error)?;
-    Ok(RegistrySnapshot {
-        registry,
-        recovery_notice: recovery_notice(loaded.recovered_corrupt_state),
-    })
+    snapshot.save(&store)
 }
 
 #[tauri::command]
@@ -969,8 +938,8 @@ pub async fn initialize_repository(
     };
     initialize_git_only_repository(&state, &repository).await?;
     let store = state.store.lock().await;
-    let loaded = store.load().map_err(storage_error)?;
-    let mut registry = loaded.registry;
+    let mut snapshot = RegistrySnapshot::load(&store)?;
+    let registry = &mut snapshot.registry;
     let existing = registry
         .repositories
         .iter_mut()
@@ -989,11 +958,7 @@ pub async fn initialize_repository(
     registry
         .open_repository(&repository_id, current_timestamp())
         .map_err(domain_error)?;
-    store.save(&registry).map_err(storage_error)?;
-    Ok(RegistrySnapshot {
-        registry,
-        recovery_notice: recovery_notice(loaded.recovered_corrupt_state),
-    })
+    snapshot.save(&store)
 }
 
 #[tauri::command]
@@ -1043,8 +1008,8 @@ pub async fn initialize_discovered_repository(
         .await
         .map_err(driver_error)?;
     let store = state.store.lock().await;
-    let loaded = store.load().map_err(storage_error)?;
-    let mut registry = loaded.registry;
+    let mut snapshot = RegistrySnapshot::load(&store)?;
+    let registry = &mut snapshot.registry;
     if !registry
         .repository_sources
         .iter()
@@ -1062,27 +1027,12 @@ pub async fn initialize_discovered_repository(
             repositories,
         })
         .map_err(domain_error)?;
-    let repository_id = repository.id.clone();
-    if let Some(existing) = registry
-        .repositories
-        .iter_mut()
-        .find(|candidate| candidate.id == repository_id)
-    {
-        existing.display_name = repository.display_name;
-        existing.readiness = RepositoryReadiness::Ready;
-    } else {
-        registry
-            .repositories
-            .push(repository.with_readiness(RepositoryReadiness::Ready));
-    }
+    let repository_id =
+        registry.upsert_repository(repository.with_readiness(RepositoryReadiness::Ready));
     registry
         .open_repository(&repository_id, current_timestamp())
         .map_err(domain_error)?;
-    store.save(&registry).map_err(storage_error)?;
-    Ok(RegistrySnapshot {
-        registry,
-        recovery_notice: recovery_notice(loaded.recovered_corrupt_state),
-    })
+    snapshot.save(&store)
 }
 
 #[tauri::command]
@@ -1092,11 +1042,11 @@ pub async fn update_open_repositories(
     state: State<'_, AppState>,
 ) -> Result<RegistrySnapshot, AppError> {
     let store = state.store.lock().await;
-    let loaded = store.load().map_err(storage_error)?;
-    let mut registry = loaded.registry;
+    let mut snapshot = RegistrySnapshot::load(&store)?;
+    let registry = &mut snapshot.registry;
     for repository_id in &open_repository_ids {
         if matches!(
-            registry_repository(&registry, repository_id)?.readiness,
+            registry_repository(registry, repository_id)?.readiness,
             RepositoryReadiness::GitOnly
         ) {
             return Err(git_only_repository_error());
@@ -1110,11 +1060,7 @@ pub async fn update_open_repositories(
             .open_repository(&repository_id, current_timestamp())
             .map_err(domain_error)?;
     }
-    store.save(&registry).map_err(storage_error)?;
-    Ok(RegistrySnapshot {
-        registry,
-        recovery_notice: recovery_notice(loaded.recovered_corrupt_state),
-    })
+    snapshot.save(&store)
 }
 
 #[tauri::command]
@@ -1124,16 +1070,12 @@ pub async fn set_repository_pinned(
     state: State<'_, AppState>,
 ) -> Result<RegistrySnapshot, AppError> {
     let store = state.store.lock().await;
-    let loaded = store.load().map_err(storage_error)?;
-    let mut registry = loaded.registry;
+    let mut snapshot = RegistrySnapshot::load(&store)?;
+    let registry = &mut snapshot.registry;
     registry
         .set_repository_pinned(&repository_id, pinned)
         .map_err(domain_error)?;
-    store.save(&registry).map_err(storage_error)?;
-    Ok(RegistrySnapshot {
-        registry,
-        recovery_notice: recovery_notice(loaded.recovered_corrupt_state),
-    })
+    snapshot.save(&store)
 }
 
 #[tauri::command]
@@ -1142,19 +1084,15 @@ pub async fn remove_repository(
     state: State<'_, AppState>,
 ) -> Result<RegistrySnapshot, AppError> {
     let store = state.store.lock().await;
-    let loaded = store.load().map_err(storage_error)?;
-    let mut registry = loaded.registry;
+    let mut snapshot = RegistrySnapshot::load(&store)?;
+    let registry = &mut snapshot.registry;
     if !registry.remove_repository(&repository_id) {
         return Err(AppError {
             kind: AppErrorKind::NotFound,
             message: "repository is not registered".into(),
         });
     }
-    store.save(&registry).map_err(storage_error)?;
-    Ok(RegistrySnapshot {
-        registry,
-        recovery_notice: recovery_notice(loaded.recovered_corrupt_state),
-    })
+    snapshot.save(&store)
 }
 
 #[tauri::command]
@@ -1415,13 +1353,6 @@ pub async fn cancel_refresh(
     Ok(state.active_refreshes.lock().await.cancel(&request_id))
 }
 
-fn snapshot_from_load(loaded: crate::registry::RegistryLoad) -> Result<RegistrySnapshot, AppError> {
-    Ok(RegistrySnapshot {
-        registry: loaded.registry,
-        recovery_notice: recovery_notice(loaded.recovered_corrupt_state),
-    })
-}
-
 fn recovery_notice(recovered: bool) -> Option<String> {
     recovered.then(|| {
         "Invalid registry data was preserved and jjcat started with an empty registry.".into()
@@ -1545,6 +1476,28 @@ fn mutation_validation_error(error: MutationValidationError) -> AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn registry_save_reports_recovery_only_for_the_recovered_load() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("registry.json");
+        std::fs::write(&path, b"{").unwrap();
+        let store = RegistryStore::new(path);
+        let mut snapshot = RegistrySnapshot::load(&store).unwrap();
+        let repository = RepositoryRecord::new(
+            "test",
+            RepositoryLocation::Local {
+                path: "/work/test".into(),
+            },
+        )
+        .unwrap();
+        snapshot.registry.upsert_repository(repository.clone());
+        let saved = snapshot.save(&store).unwrap();
+        assert!(saved.recovery_notice.is_some());
+        let reloaded = RegistrySnapshot::load(&store).unwrap();
+        assert!(reloaded.recovery_notice.is_none());
+        assert_eq!(reloaded.registry.repositories, vec![repository]);
+    }
 
     #[test]
     fn cancellation_is_distinct_from_driver_failure_on_the_wire() {

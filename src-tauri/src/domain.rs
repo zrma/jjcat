@@ -660,6 +660,17 @@ impl Default for Registry {
 }
 
 impl Registry {
+    pub fn upsert_repository(&mut self, repository: RepositoryRecord) -> RepositoryId {
+        let id = repository.id.clone();
+        if let Some(existing) = self.repositories.iter_mut().find(|item| item.id == id) {
+            existing.display_name = repository.display_name;
+            existing.readiness = repository.readiness;
+        } else {
+            self.repositories.push(repository);
+        }
+        id
+    }
+
     pub fn open_repository(
         &mut self,
         repository_id: &RepositoryId,
@@ -993,6 +1004,28 @@ mod tests {
             },
         )
         .expect("remote paths are encoded before crossing the SSH shell boundary");
+    }
+
+    #[test]
+    fn registering_again_preserves_pin_and_open_history() {
+        let location = RepositoryLocation::Local {
+            path: "/work/test".into(),
+        };
+        let mut registry = Registry::default();
+        let id =
+            registry.upsert_repository(RepositoryRecord::new("first", location.clone()).unwrap());
+        registry.set_repository_pinned(&id, true).unwrap();
+        registry.open_repository(&id, "previous".into()).unwrap();
+        let updated = RepositoryRecord::new("renamed", location)
+            .unwrap()
+            .with_readiness(RepositoryReadiness::GitOnly);
+        assert_eq!(registry.upsert_repository(updated), id);
+        assert_eq!(registry.repositories.len(), 1);
+        let record = &registry.repositories[0];
+        assert_eq!(record.display_name, "renamed");
+        assert_eq!(record.readiness, RepositoryReadiness::GitOnly);
+        assert!(record.pinned);
+        assert_eq!(record.last_opened_at.as_deref(), Some("previous"));
     }
 
     #[test]

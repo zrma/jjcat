@@ -117,6 +117,7 @@ import type {
   MutationIntent,
   MutationKind,
   Registry,
+  RegistrySnapshot,
   RepositoryDraft,
   RepositoryLocation,
   RepositoryRecord,
@@ -492,16 +493,18 @@ function App() {
     }
   }, [dispatchAppUpdateEvent]);
 
+  const applyRegistrySnapshot = useCallback((snapshot: RegistrySnapshot) => {
+    setRegistry(snapshot.registry);
+    setRecoveryNotice(snapshot.recoveryNotice);
+  }, []);
+
   useEffect(() => {
     document.body.dataset.runtime = isTauriRuntime ? "tauri" : "browser";
     bridge
       .loadRegistry()
-      .then((snapshot) => {
-        setRegistry(snapshot.registry);
-        setRecoveryNotice(snapshot.recoveryNotice);
-      })
+      .then(applyRegistrySnapshot)
       .catch((error: AppError) => setFatalError(error.message));
-  }, []);
+  }, [applyRegistrySnapshot]);
 
   useEffect(() => {
     let disposed = false;
@@ -835,8 +838,7 @@ function App() {
       try {
         const snapshot = await bridge.selectRepository(repositoryId);
         if (request !== repositorySelectionRequestRef.current) return;
-        setRegistry(snapshot.registry);
-        setRecoveryNotice(snapshot.recoveryNotice);
+        applyRegistrySnapshot(snapshot);
         setRepositoryActionError(null);
         void refreshRepository(repositoryId, false, "background");
       } catch (error) {
@@ -844,7 +846,7 @@ function App() {
         setRepositoryActionError((error as AppError).message);
       }
     },
-    [refreshRepository],
+    [applyRegistrySnapshot, refreshRepository],
   );
 
   const cancelActivity = useCallback(
@@ -1205,15 +1207,10 @@ function App() {
   }, [showAddMenu]);
 
   async function registerRepository(draft: RepositoryDraft) {
-    try {
-      const snapshot = await bridge.registerRepository(draft);
-      setRegistry(snapshot.registry);
-      setRecoveryNotice(snapshot.recoveryNotice);
-      setShowAdd(false);
-      setRepositoryActionError(null);
-    } catch (error) {
-      throw error as AppError;
-    }
+    const snapshot = await bridge.registerRepository(draft);
+    applyRegistrySnapshot(snapshot);
+    setShowAdd(false);
+    setRepositoryActionError(null);
   }
 
   async function scanRepositorySource(sourceId: string) {
@@ -1235,8 +1232,7 @@ function App() {
     });
     try {
       const snapshot = await bridge.scanRepositorySource(sourceId);
-      setRegistry(snapshot.registry);
-      setRecoveryNotice(snapshot.recoveryNotice);
+      applyRegistrySnapshot(snapshot);
       completeActivity(
         activityId,
         "success",
@@ -1262,15 +1258,10 @@ function App() {
   }
 
   async function registerRepositorySource(draft: RepositorySourceDraft) {
-    try {
-      const snapshot = await bridge.registerRepositorySource(draft);
-      setRegistry(snapshot.registry);
-      setRecoveryNotice(snapshot.recoveryNotice);
-      setShowAddSource(false);
-      setRepositoryActionError(null);
-    } catch (error) {
-      throw error as AppError;
-    }
+    const snapshot = await bridge.registerRepositorySource(draft);
+    applyRegistrySnapshot(snapshot);
+    setShowAddSource(false);
+    setRepositoryActionError(null);
   }
 
   async function openDiscoveredRepository(
@@ -1296,8 +1287,7 @@ function App() {
         sourceId,
         relativePath,
       );
-      setRegistry(snapshot.registry);
-      setRecoveryNotice(snapshot.recoveryNotice);
+      applyRegistrySnapshot(snapshot);
       setRepositoryActionError(null);
     } catch (error) {
       setRepositoryActionError((error as AppError).message);
@@ -1326,8 +1316,7 @@ function App() {
               target.sourceId,
               target.relativePath,
             );
-      setRegistry(snapshot.registry);
-      setRecoveryNotice(snapshot.recoveryNotice);
+      applyRegistrySnapshot(snapshot);
       setGitOnboardingTarget(null);
       setRepositoryActionError(null);
       completeActivity(
@@ -1350,8 +1339,7 @@ function App() {
   async function removeRepositorySource(source: RepositorySourceRecord) {
     try {
       const snapshot = await bridge.removeRepositorySource(source.id);
-      setRegistry(snapshot.registry);
-      setRecoveryNotice(snapshot.recoveryNotice);
+      applyRegistrySnapshot(snapshot);
       setSourceErrors((current) => {
         const next = { ...current };
         delete next[source.id];
@@ -1368,8 +1356,7 @@ function App() {
   async function removeRepository(repository: RepositoryRecord) {
     try {
       const snapshot = await bridge.removeRepository(repository.id);
-      setRegistry(snapshot.registry);
-      setRecoveryNotice(snapshot.recoveryNotice);
+      applyRegistrySnapshot(snapshot);
       setFreshIds((current) => {
         const next = new Set(current);
         next.delete(repository.id);
@@ -1397,8 +1384,7 @@ function App() {
   async function setRepositoryPinned(repository: RepositoryRecord, pinned: boolean) {
     try {
       const snapshot = await bridge.setRepositoryPinned(repository.id, pinned);
-      setRegistry(snapshot.registry);
-      setRecoveryNotice(snapshot.recoveryNotice);
+      applyRegistrySnapshot(snapshot);
       setRepositoryActionError(null);
     } catch (error) {
       setRepositoryActionError((error as AppError).message);
@@ -1529,8 +1515,7 @@ function App() {
         : registry.selectedRepository;
     try {
       const snapshot = await bridge.updateOpenRepositories(next, selectedRepository);
-      setRegistry(snapshot.registry);
-      setRecoveryNotice(snapshot.recoveryNotice);
+      applyRegistrySnapshot(snapshot);
       setRepositoryActionError(null);
     } catch (error) {
       setRepositoryActionError((error as AppError).message);
@@ -1557,8 +1542,7 @@ function App() {
         reordered,
         registry.selectedRepository,
       );
-      setRegistry(snapshot.registry);
-      setRecoveryNotice(snapshot.recoveryNotice);
+      applyRegistrySnapshot(snapshot);
       setRepositoryActionError(null);
     } catch (error) {
       setRepositoryActionError((error as AppError).message);
