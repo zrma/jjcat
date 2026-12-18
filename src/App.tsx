@@ -10,16 +10,13 @@ import {
 import { createPortal } from "react-dom";
 import {
   AlertTriangle,
-  ArrowUp,
   ArrowDownToLine,
-  Cable,
   CircleX,
   ChevronLeft,
   ChevronRight,
   Code2,
   Database,
   FileDiff,
-  Folder,
   FolderOpen,
   FolderGit2,
   GitBranch,
@@ -40,7 +37,6 @@ import {
   Unplug,
   X,
 } from "lucide-react";
-import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { appUpdater } from "./appUpdater";
 import { bridge, isTauriRuntime } from "./bridge";
@@ -52,7 +48,7 @@ import { CliSpinner } from "./components/CliSpinner";
 import { adjacentNavigationIndex } from "./lib/keyboardNavigation";
 import { toggleDiffQuickLookWindow } from "./lib/diffQuickLook";
 import { openFileTimelineWindow } from "./lib/fileTimeline";
-import { AddRepositorySourceDialog } from "./components/AddRepositorySourceDialog";
+import { AddRepositoryDialog } from "./components/AddRepositoryDialog";
 import { MutationDialog } from "./components/MutationDialog";
 import { RepositoryQuickSwitcher } from "./components/RepositoryQuickSwitcher";
 import { RepositoryRefreshNotice } from "./components/RepositoryRefreshNotice";
@@ -2517,10 +2513,11 @@ function App() {
       </footer>
 
       {showAdd && (
-        <AddRepositoryDialog onClose={() => setShowAdd(false)} onSubmit={registerRepository} />
+        <AddRepositoryDialog mode="repository" onClose={() => setShowAdd(false)} onSubmit={registerRepository} />
       )}
       {showAddSource && (
-        <AddRepositorySourceDialog
+        <AddRepositoryDialog
+          mode="source"
           onClose={() => setShowAddSource(false)}
           onSubmit={registerRepositorySource}
         />
@@ -2633,11 +2630,6 @@ function App() {
   );
 }
 
-function repositoryNameFromPath(path: string) {
-  const normalized = path.replace(/[\\/]+$/, "");
-  return normalized.split(/[\\/]/).pop() || "repository";
-}
-
 function StatusDot({ state }: { state: RepositoryState }) {
   const label = stateLabel(state);
   if (isDisconnectedState(state)) {
@@ -2670,327 +2662,6 @@ function EmptyRepository({ onAdd }: { onAdd: () => void }) {
         <Plus aria-hidden="true" /> Add repository
       </button>
     </section>
-  );
-}
-
-function AddRepositoryDialog({
-  onClose,
-  onSubmit,
-}: {
-  onClose: () => void;
-  onSubmit: (draft: RepositoryDraft) => Promise<void>;
-}) {
-  const [kind, setKind] = useState<"local" | "ssh">("local");
-  const [displayName, setDisplayName] = useState("");
-  const [localPath, setLocalPath] = useState("");
-  const [remotePath, setRemotePath] = useState("");
-  const [host, setHost] = useState("");
-  const [hosts, setHosts] = useState<string[]>([]);
-  const [hostsLoading, setHostsLoading] = useState(true);
-  const [hostsError, setHostsError] = useState<string | null>(null);
-  const [nameEdited, setNameEdited] = useState(false);
-  const [browsingLocal, setBrowsingLocal] = useState(false);
-  const [browsingRemote, setBrowsingRemote] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    let current = true;
-    bridge
-      .listSshHosts()
-      .then((aliases) => {
-        if (!current) return;
-        setHosts(aliases);
-        setHost((selected) => selected || aliases[0] || "");
-      })
-      .catch((hostError: AppError) => {
-        if (current) setHostsError(hostError.message);
-      })
-      .finally(() => {
-        if (current) setHostsLoading(false);
-      });
-    return () => {
-      current = false;
-    };
-  }, []);
-
-  function suggestName(selectedPath: string) {
-    if (!nameEdited) setDisplayName(repositoryNameFromPath(selectedPath));
-  }
-
-  async function browseLocal() {
-    setBrowsingLocal(true);
-    setError(null);
-    try {
-      const selectedPath = isTauriRuntime
-        ? await open({
-            directory: true,
-            multiple: false,
-            title: "Choose a local Git or Jujutsu repository",
-          })
-        : "/fixtures/example-repository";
-      if (!selectedPath || Array.isArray(selectedPath)) return;
-      setLocalPath(selectedPath);
-      suggestName(selectedPath);
-    } catch (browseError) {
-      setError((browseError as AppError).message ?? "The local folder could not be opened.");
-    } finally {
-      setBrowsingLocal(false);
-    }
-  }
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    setSaving(true);
-    setError(null);
-    const location =
-      kind === "local"
-        ? { kind, path: localPath }
-        : { kind, host, path: remotePath };
-    try {
-      await onSubmit({ displayName, location });
-    } catch (submitError) {
-      setError((submitError as AppError).message);
-      setSaving(false);
-    }
-  }
-
-  return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
-      <form className="repository-dialog" aria-labelledby="add-title" onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
-        <header>
-          <h2 id="add-title">Add repository</h2>
-          <button type="button" aria-label="Close dialog" onClick={onClose}>
-            <X aria-hidden="true" />
-          </button>
-        </header>
-        <div className="transport-toggle" aria-label="Repository location type">
-          <button type="button" className={kind === "local" ? "selected" : ""} onClick={() => setKind("local")}>
-            <Laptop aria-hidden="true" /> Local
-          </button>
-          <button type="button" className={kind === "ssh" ? "selected" : ""} onClick={() => setKind("ssh")}>
-            <Server aria-hidden="true" /> SSH
-          </button>
-        </div>
-        <label>
-          Display name
-          <input
-            autoFocus
-            value={displayName}
-            onChange={(event) => {
-              setDisplayName(event.target.value);
-              setNameEdited(true);
-            }}
-            placeholder="my-repository"
-            required
-            maxLength={80}
-          />
-        </label>
-        {kind === "ssh" && (
-          <label>
-            OpenSSH host alias
-            <select
-              value={host}
-              onChange={(event) => setHost(event.target.value)}
-              required
-              disabled={hostsLoading || hosts.length === 0}
-            >
-              {hostsLoading && <option value="">Reading OpenSSH config…</option>}
-              {!hostsLoading && hosts.length === 0 && (
-                <option value="">No explicit host aliases found</option>
-              )}
-              {hosts.map((alias) => (
-                <option value={alias} key={alias}>
-                  {alias}
-                </option>
-              ))}
-            </select>
-            <span className="field-hint">
-              {hostsError ?? "Aliases come from your machine-local OpenSSH config."}
-            </span>
-          </label>
-        )}
-        <label>
-          Repository path
-          <span className="path-input">
-            <input
-              value={kind === "local" ? localPath : remotePath}
-              onChange={(event) =>
-                kind === "local"
-                  ? setLocalPath(event.target.value)
-                  : setRemotePath(event.target.value)
-              }
-              placeholder="~/projects/repository"
-              required
-            />
-            <button
-              type="button"
-              aria-label={kind === "local" ? "Browse local folders" : "Browse folders over SSH"}
-              title={kind === "local" ? "Browse local folders" : "Browse folders over SSH"}
-              onClick={() =>
-                kind === "local" ? void browseLocal() : setBrowsingRemote(true)
-              }
-              disabled={kind === "local" ? browsingLocal : !host}
-            >
-              {kind === "local" ? <FolderOpen aria-hidden="true" /> : <Cable aria-hidden="true" />}
-            </button>
-          </span>
-          <span className="field-hint">
-            {kind === "local"
-              ? "Use an absolute path or a path starting with ~/"
-              : "Use an absolute remote path or a path starting with ~/"}
-          </span>
-        </label>
-        {error && <p className="dialog-error">{error}</p>}
-        <footer>
-          <button type="button" className="secondary" onClick={onClose}>Cancel</button>
-          <button type="submit" disabled={saving}>
-            {saving ? (
-              <span className="button-activity">
-                <CliSpinner />
-                Adding…
-              </span>
-            ) : (
-              "Add repository"
-            )}
-          </button>
-        </footer>
-      </form>
-      {browsingRemote && (
-        <RemoteFolderDialog
-          host={host}
-          initialPath={remotePath || "~/"}
-          onClose={() => setBrowsingRemote(false)}
-          onChoose={(selectedPath) => {
-            setRemotePath(selectedPath);
-            suggestName(selectedPath);
-            setBrowsingRemote(false);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-function RemoteFolderDialog({
-  host,
-  initialPath,
-  onClose,
-  onChoose,
-}: {
-  host: string;
-  initialPath: string;
-  onClose: () => void;
-  onChoose: (path: string) => void;
-}) {
-  const [pathInput, setPathInput] = useState(initialPath);
-  const [listing, setListing] = useState<Awaited<
-    ReturnType<typeof bridge.listRemoteDirectories>
-  > | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const navigate = useCallback(
-    async (path: string) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const next = await bridge.listRemoteDirectories(host, path);
-        setListing(next);
-        setPathInput(next.path);
-      } catch (navigationError) {
-        setError((navigationError as AppError).message);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [host],
-  );
-
-  useEffect(() => {
-    void navigate(initialPath);
-  }, [initialPath, navigate]);
-
-  return (
-    <div
-      className="dialog-backdrop remote-browser-backdrop"
-      role="presentation"
-      onMouseDown={(event) => {
-        event.stopPropagation();
-        onClose();
-      }}
-    >
-      <section
-        className="remote-folder-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="remote-folder-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <header>
-          <div>
-            <h2 id="remote-folder-title">Open remote folder</h2>
-            <span><Server aria-hidden="true" /> {host}</span>
-          </div>
-          <button type="button" aria-label="Close remote folder browser" onClick={onClose}>
-            <X aria-hidden="true" />
-          </button>
-        </header>
-        <form
-          className="remote-path-bar"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void navigate(pathInput);
-          }}
-        >
-          <input
-            aria-label="Remote path"
-            value={pathInput}
-            onChange={(event) => setPathInput(event.target.value)}
-          />
-          <button type="submit" disabled={loading}>Go</button>
-        </form>
-        <div className="remote-folder-list" aria-busy={loading}>
-          {listing?.parent && (
-            <button
-              type="button"
-              onClick={() => listing.parent && void navigate(listing.parent)}
-            >
-              <ArrowUp aria-hidden="true" />
-              <span>..</span>
-            </button>
-          )}
-          {listing?.directories.map((directory) => (
-            <button type="button" onClick={() => void navigate(directory)} key={directory}>
-              <Folder aria-hidden="true" />
-              <span>{repositoryNameFromPath(directory)}</span>
-            </button>
-          ))}
-          {loading && (
-            <p className="activity-copy">
-              <CliSpinner />
-              <span>Connecting and reading folders…</span>
-            </p>
-          )}
-          {!loading && listing && listing.directories.length === 0 && <p>No child folders.</p>}
-          {error && <p className="dialog-error">{error}</p>}
-        </div>
-        <footer>
-          <span className="remote-current-path" title={listing?.path ?? pathInput}>
-            {listing?.path ?? pathInput}
-          </span>
-          <button type="button" className="secondary" onClick={onClose}>Cancel</button>
-          <button
-            type="button"
-            className="primary"
-            onClick={() => listing && onChoose(listing.path)}
-            disabled={!listing || loading}
-          >
-            Use this folder
-          </button>
-        </footer>
-      </section>
-    </div>
   );
 }
 

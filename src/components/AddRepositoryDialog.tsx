@@ -1,17 +1,53 @@
-import { useEffect, useState } from "react";
-import { Cable, FolderOpen, Laptop, Server, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { ArrowUp, Cable, Folder, FolderOpen, Laptop, Server, X } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { bridge, isTauriRuntime } from "../bridge";
-import type { AppError, RepositorySourceDraft } from "../types";
+import type { AppError, RepositoryDraft, RepositorySourceDraft } from "../types";
 import { CliSpinner } from "./CliSpinner";
 
-export function AddRepositorySourceDialog({
-  onClose,
-  onSubmit,
-}: {
-  onClose: () => void;
-  onSubmit: (draft: RepositorySourceDraft) => Promise<void>;
-}) {
+function repositoryNameFromPath(path: string) {
+  const normalized = path.replace(/[\\/]+$/, "");
+  return normalized.split(/[\\/]/).pop() || "repository";
+}
+
+const dialogOptions = {
+  repository: {
+    titleId: "add-title",
+    pickerTitle: "Choose a local Git or Jujutsu repository",
+    demoPath: "/fixtures/example-repository",
+    locationLabel: "Repository location type",
+    pathLabel: "Repository path",
+    pathPlaceholder: "~/projects/repository",
+    submitLabel: "Add repository",
+    remoteTitleId: "remote-folder-title",
+    remoteTitle: "Open remote folder",
+    loadingLabel: "Connecting and reading folders…",
+    chooseLabel: "Use this folder",
+  },
+  source: {
+    titleId: "add-source-title",
+    pickerTitle: "Choose a folder containing Git or Jujutsu repositories",
+    demoPath: "/fixtures",
+    locationLabel: "Repository source location type",
+    pathLabel: "Source folder",
+    pathPlaceholder: "~/code/src",
+    submitLabel: "Add and scan",
+    remoteTitleId: "source-folder-title",
+    remoteTitle: "Choose source folder",
+    loadingLabel: "Reading folders…",
+    chooseLabel: "Choose folder",
+  },
+};
+
+type AddRepositoryProps = { onClose: () => void } & (
+  | { mode: "repository"; onSubmit: (draft: RepositoryDraft) => Promise<void> }
+  | { mode: "source"; onSubmit: (draft: RepositorySourceDraft) => Promise<void> }
+);
+
+export function AddRepositoryDialog(props: AddRepositoryProps) {
+  const { onClose, mode } = props;
+  const isSource = mode === "source";
+  const options = dialogOptions[mode];
   const [kind, setKind] = useState<"local" | "ssh">("local");
   const [displayName, setDisplayName] = useState("");
   const [localPath, setLocalPath] = useState("");
@@ -49,6 +85,10 @@ export function AddRepositorySourceDialog({
 
   function suggestName(selectedPath: string, selectedHost = host) {
     if (nameEdited) return;
+    if (!isSource) {
+      setDisplayName(repositoryNameFromPath(selectedPath));
+      return;
+    }
     const folder = selectedPath.replace(/\/+$/, "").split("/").pop() || "Repositories";
     setDisplayName(kind === "ssh" && selectedHost ? `${selectedHost} · ${folder}` : folder);
   }
@@ -61,9 +101,9 @@ export function AddRepositorySourceDialog({
         ? await open({
             directory: true,
             multiple: false,
-            title: "Choose a folder containing Git or Jujutsu repositories",
+            title: options.pickerTitle,
           })
-        : "/fixtures";
+        : options.demoPath;
       if (!selectedPath || Array.isArray(selectedPath)) return;
       setLocalPath(selectedPath);
       suggestName(selectedPath);
@@ -83,7 +123,11 @@ export function AddRepositorySourceDialog({
         ? { kind, path: localPath }
         : { kind, host, path: remotePath };
     try {
-      await onSubmit({ displayName, location, scanDepth });
+      if (props.mode === "source") {
+        await props.onSubmit({ displayName, location, scanDepth });
+      } else {
+        await props.onSubmit({ displayName, location });
+      }
     } catch (submitError) {
       setError((submitError as AppError).message);
       setSaving(false);
@@ -93,24 +137,28 @@ export function AddRepositorySourceDialog({
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
       <form
-        className="repository-dialog source-dialog"
-        aria-labelledby="add-source-title"
+        className={isSource ? "repository-dialog source-dialog" : "repository-dialog"}
+        aria-labelledby={options.titleId}
         onSubmit={submit}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header>
-          <div>
-            <h2 id="add-source-title">Add repository source</h2>
-            <p>
-              Scan one local or SSH folder and keep its Git and Jujutsu
-              repositories in a tree.
-            </p>
-          </div>
+          {isSource ? (
+            <div>
+              <h2 id={options.titleId}>Add repository source</h2>
+              <p>
+                Scan one local or SSH folder and keep its Git and Jujutsu
+                repositories in a tree.
+              </p>
+            </div>
+          ) : (
+            <h2 id={options.titleId}>Add repository</h2>
+          )}
           <button type="button" aria-label="Close dialog" onClick={onClose}>
             <X aria-hidden="true" />
           </button>
         </header>
-        <div className="transport-toggle" aria-label="Repository source location type">
+        <div className="transport-toggle" aria-label={options.locationLabel}>
           <button
             type="button"
             className={kind === "local" ? "selected" : ""}
@@ -135,7 +183,9 @@ export function AddRepositorySourceDialog({
               setDisplayName(event.target.value);
               setNameEdited(true);
             }}
-            placeholder={kind === "local" ? "Local projects" : "Dev box projects"}
+            placeholder={
+              isSource ? (kind === "local" ? "Local projects" : "Dev box projects") : "my-repository"
+            }
             required
             maxLength={80}
           />
@@ -147,7 +197,7 @@ export function AddRepositorySourceDialog({
               value={host}
               onChange={(event) => {
                 setHost(event.target.value);
-                if (!nameEdited && remotePath) suggestName(remotePath, event.target.value);
+                if (isSource && remotePath) suggestName(remotePath, event.target.value);
               }}
               required
               disabled={hostsLoading || hosts.length === 0}
@@ -168,7 +218,7 @@ export function AddRepositorySourceDialog({
           </label>
         )}
         <label>
-          Source folder
+          {options.pathLabel}
           <span className="path-input">
             <input
               value={kind === "local" ? localPath : remotePath}
@@ -177,7 +227,7 @@ export function AddRepositorySourceDialog({
                   ? setLocalPath(event.target.value)
                   : setRemotePath(event.target.value)
               }
-              placeholder="~/code/src"
+              placeholder={options.pathPlaceholder}
               required
             />
             <button
@@ -192,20 +242,29 @@ export function AddRepositorySourceDialog({
               {kind === "local" ? <FolderOpen aria-hidden="true" /> : <Cable aria-hidden="true" />}
             </button>
           </span>
+          {!isSource && (
+            <span className="field-hint">
+              {kind === "local"
+                ? "Use an absolute path or a path starting with ~/"
+                : "Use an absolute remote path or a path starting with ~/"}
+            </span>
+          )}
         </label>
-        <label>
-          Scan depth
-          <select value={scanDepth} onChange={(event) => setScanDepth(Number(event.target.value))}>
-            {[1, 2, 3, 4, 5, 6].map((depth) => (
-              <option value={depth} key={depth}>
-                {depth} folder {depth === 1 ? "level" : "levels"}
-              </option>
-            ))}
-          </select>
-          <span className="field-hint">
-            Scanning stops inside a repository and skips hidden and generated folders.
-          </span>
-        </label>
+        {isSource && (
+          <label>
+            Scan depth
+            <select value={scanDepth} onChange={(event) => setScanDepth(Number(event.target.value))}>
+              {[1, 2, 3, 4, 5, 6].map((depth) => (
+                <option value={depth} key={depth}>
+                  {depth} folder {depth === 1 ? "level" : "levels"}
+                </option>
+              ))}
+            </select>
+            <span className="field-hint">
+              Scanning stops inside a repository and skips hidden and generated folders.
+            </span>
+          </label>
+        )}
         {error && <p className="dialog-error">{error}</p>}
         <footer>
           <button type="button" className="secondary" onClick={onClose}>
@@ -217,13 +276,14 @@ export function AddRepositorySourceDialog({
                 <CliSpinner /> Adding…
               </span>
             ) : (
-              "Add and scan"
+              options.submitLabel
             )}
           </button>
         </footer>
       </form>
       {browsingRemote && (
-        <RemoteSourceFolderDialog
+        <RemoteFolderDialog
+          mode={mode}
           host={host}
           initialPath={remotePath || "~/"}
           onClose={() => setBrowsingRemote(false)}
@@ -238,12 +298,14 @@ export function AddRepositorySourceDialog({
   );
 }
 
-function RemoteSourceFolderDialog({
+function RemoteFolderDialog({
+  mode,
   host,
   initialPath,
   onClose,
   onChoose,
 }: {
+  mode: AddRepositoryProps["mode"];
   host: string;
   initialPath: string;
   onClose: () => void;
@@ -256,42 +318,51 @@ function RemoteSourceFolderDialog({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function load(path: string) {
-    setLoading(true);
-    setError(null);
-    try {
-      const next = await bridge.listRemoteDirectories(host, path);
-      setListing(next);
-      setPathInput(next.path);
-    } catch (loadError) {
-      setError((loadError as AppError).message);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const navigate = useCallback(
+    async (path: string) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const next = await bridge.listRemoteDirectories(host, path);
+        setListing(next);
+        setPathInput(next.path);
+      } catch (navigationError) {
+        setError((navigationError as AppError).message);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [host],
+  );
 
   useEffect(() => {
-    void load(initialPath);
-    // The dialog is remounted when its source changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    void navigate(initialPath);
+  }, [initialPath, navigate]);
+
+  const isSource = mode === "source";
+  const options = dialogOptions[mode];
+  // 소스는 입력한 경로를, 단일 저장소는 탐색이 끝난 경로만 선택한다.
+  const selectedPath = isSource ? pathInput : listing?.path;
 
   return (
     <div
       className="dialog-backdrop remote-browser-backdrop"
       role="presentation"
-      onMouseDown={onClose}
+      onMouseDown={(event) => {
+        event.stopPropagation();
+        onClose();
+      }}
     >
       <section
         className="remote-folder-dialog"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="source-folder-title"
+        aria-labelledby={options.remoteTitleId}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header>
           <div>
-            <h2 id="source-folder-title">Choose source folder</h2>
+            <h2 id={options.remoteTitleId}>{options.remoteTitle}</h2>
             <span><Server aria-hidden="true" /> {host}</span>
           </div>
           <button type="button" aria-label="Close remote folder browser" onClick={onClose}>
@@ -302,42 +373,58 @@ function RemoteSourceFolderDialog({
           className="remote-path-bar"
           onSubmit={(event) => {
             event.preventDefault();
-            void load(pathInput);
+            void navigate(pathInput);
           }}
         >
-          <input value={pathInput} onChange={(event) => setPathInput(event.target.value)} />
+          <input
+            aria-label="Remote path"
+            value={pathInput}
+            onChange={(event) => setPathInput(event.target.value)}
+          />
           <button type="submit" disabled={loading}>Go</button>
         </form>
-        <div className="remote-folder-list">
+        <div className="remote-folder-list" aria-busy={loading}>
           {listing?.parent && (
-            <button type="button" onClick={() => void load(listing.parent!)}>
-              <FolderOpen aria-hidden="true" /> ..
+            <button
+              type="button"
+              onClick={() => listing.parent && void navigate(listing.parent)}
+            >
+              {isSource ? <FolderOpen aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}
+              <span>..</span>
             </button>
           )}
           {listing?.directories.map((directory) => (
-            <button type="button" onDoubleClick={() => void load(directory)} onClick={() => setPathInput(directory)} key={directory}>
-              <FolderOpen aria-hidden="true" />
-              <span>{directory.split("/").pop()}</span>
+            <button
+              type="button"
+              key={directory}
+              onClick={() => isSource ? setPathInput(directory) : void navigate(directory)}
+              onDoubleClick={isSource ? () => void navigate(directory) : undefined}
+            >
+              {isSource ? <FolderOpen aria-hidden="true" /> : <Folder aria-hidden="true" />}
+              <span>{repositoryNameFromPath(directory)}</span>
             </button>
           ))}
           {loading && (
             <p className="activity-copy">
               <CliSpinner />
-              <span>Reading folders…</span>
+              <span>{options.loadingLabel}</span>
             </p>
           )}
+          {!isSource && !loading && listing && listing.directories.length === 0 && <p>No child folders.</p>}
           {error && <p className="dialog-error">{error}</p>}
         </div>
         <footer>
-          <span className="remote-current-path">{pathInput}</span>
+          <span className="remote-current-path" title={selectedPath ?? pathInput}>
+            {selectedPath ?? pathInput}
+          </span>
           <button type="button" className="secondary" onClick={onClose}>Cancel</button>
           <button
             type="button"
             className="primary"
-            onClick={() => onChoose(pathInput)}
-            disabled={!pathInput || loading}
+            onClick={() => selectedPath && onChoose(selectedPath)}
+            disabled={!selectedPath || loading}
           >
-            Choose folder
+            {options.chooseLabel}
           </button>
         </footer>
       </section>
