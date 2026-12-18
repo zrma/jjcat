@@ -6,6 +6,7 @@ mod handoff;
 pub mod mutation;
 mod process;
 mod registry;
+mod remote_script;
 #[cfg(any(target_os = "macos", all(unix, test)))]
 mod restart;
 #[cfg(target_os = "macos")]

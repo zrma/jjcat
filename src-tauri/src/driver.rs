@@ -22,6 +22,7 @@ use crate::process::{
     CommandOutput, CommandPlan, DEFAULT_OUTPUT_LIMIT, ProcessError, ProcessFailureKind,
     run_command, run_command_with_limit, run_remote_command, run_remote_command_with_limit,
 };
+use crate::remote_script::{FIND_JJ, SSH_PREAMBLE, encode_hex};
 
 pub const MINIMUM_JJ_VERSION: &str = "0.30.0";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -1352,11 +1353,7 @@ fn ssh_arguments(host: &str) -> Vec<OsString> {
 }
 
 fn remote_script(path: &str, query: JjQuery) -> String {
-    let encoded_path = path
-        .as_bytes()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+    let encoded_path = encode_hex(path);
     let command = match query {
         JjQuery::Version => "exec \"$jj_bin\" --repository \"$repo\" --version".to_owned(),
         JjQuery::Snapshot => {
@@ -1462,7 +1459,14 @@ fn remote_script(path: &str, query: JjQuery) -> String {
         ),
     };
     format!(
-        "set -eu\ndecode_hex() {{\n  encoded=$1\n  decoded=''\n  while [ -n \"$encoded\" ]; do\n    rest=${{encoded#??}}\n    byte=${{encoded%\"$rest\"}}\n    encoded=$rest\n    octal=$(printf '%03o' \"0x$byte\")\n    decoded=\"$decoded$(printf \"\\\\$octal\")\"\n  done\n  printf '%s' \"$decoded\"\n}}\nrepo=$(decode_hex '{encoded_path}')\ncase \"$repo\" in\n  \"~/\"*) repo=\"$HOME/${{repo#??}}\" ;;\nesac\nfind_jj() {{\n  if command -v jj >/dev/null 2>&1; then\n    command -v jj\n    return 0\n  fi\n  for candidate in \"$HOME/.cargo/bin/jj\" \"$HOME/.local/bin/jj\" \"$HOME/.local/share/mise/shims/jj\" \"$HOME/.asdf/shims/jj\" \"$HOME/.proto/shims/jj\" \"$HOME/.local/share/aquaproj-aqua/bin/jj\" \"$HOME/.nix-profile/bin/jj\" /opt/homebrew/bin/jj /home/linuxbrew/.linuxbrew/bin/jj /nix/var/nix/profiles/default/bin/jj /run/current-system/sw/bin/jj /opt/bin/jj /snap/bin/jj /usr/local/bin/jj /usr/bin/jj; do\n    if [ -x \"$candidate\" ]; then\n      printf '%s\\n' \"$candidate\"\n      return 0\n    fi\n  done\n  return 127\n}}\njj_bin=$(find_jj) || {{\n  printf '%s\\n' 'jj executable was not found in the remote non-interactive environment' >&2\n  exit 127\n}}\n{command}\n"
+        r#"{SSH_PREAMBLE}
+repo=$(decode_hex '{encoded_path}')
+case "$repo" in
+  "~/"*) repo="$HOME/${{repo#??}}" ;;
+esac
+{FIND_JJ}
+{command}
+"#
     )
 }
 
@@ -1484,14 +1488,34 @@ fn remote_mutation_script(path: &str, args: &[OsString]) -> String {
         .collect::<Vec<_>>()
         .join(" ");
     format!(
-        "set -eu\ndecode_hex() {{\n  encoded=$1\n  decoded=''\n  while [ -n \"$encoded\" ]; do\n    rest=${{encoded#??}}\n    byte=${{encoded%\"$rest\"}}\n    encoded=$rest\n    octal=$(printf '%03o' \"0x$byte\")\n    decoded=\"$decoded$(printf \"\\\\$octal\")\"\n  done\n  printf '%s' \"$decoded\"\n}}\nrepo=$(decode_hex '{encoded_path}')\ncase \"$repo\" in\n  \"~/\"*) repo=\"$HOME/${{repo#??}}\" ;;\nesac\nfind_jj() {{\n  if command -v jj >/dev/null 2>&1; then\n    command -v jj\n    return 0\n  fi\n  for candidate in \"$HOME/.cargo/bin/jj\" \"$HOME/.local/bin/jj\" \"$HOME/.local/share/mise/shims/jj\" \"$HOME/.asdf/shims/jj\" \"$HOME/.proto/shims/jj\" \"$HOME/.local/share/aquaproj-aqua/bin/jj\" \"$HOME/.nix-profile/bin/jj\" /opt/homebrew/bin/jj /home/linuxbrew/.linuxbrew/bin/jj /nix/var/nix/profiles/default/bin/jj /run/current-system/sw/bin/jj /opt/bin/jj /snap/bin/jj /usr/local/bin/jj /usr/bin/jj; do\n    if [ -x \"$candidate\" ]; then\n      printf '%s\\n' \"$candidate\"\n      return 0\n    fi\n  done\n  return 127\n}}\njj_bin=$(find_jj) || {{\n  printf '%s\\n' 'jj executable was not found in the remote non-interactive environment' >&2\n  exit 127\n}}\n{assignments}\nexec \"$jj_bin\" --repository \"$repo\" {invocation}\n"
+        r#"{SSH_PREAMBLE}
+repo=$(decode_hex '{encoded_path}')
+case "$repo" in
+  "~/"*) repo="$HOME/${{repo#??}}" ;;
+esac
+{FIND_JJ}
+{assignments}
+exec "$jj_bin" --repository "$repo" {invocation}
+"#
     )
 }
 
 fn remote_initialization_script(path: &str) -> String {
     let encoded_path = encode_hex(path);
     format!(
-        "set -eu\ndecode_hex() {{\n  encoded=$1\n  decoded=''\n  while [ -n \"$encoded\" ]; do\n    rest=${{encoded#??}}\n    byte=${{encoded%\"$rest\"}}\n    encoded=$rest\n    octal=$(printf '%03o' \"0x$byte\")\n    decoded=\"$decoded$(printf \"\\\\$octal\")\"\n  done\n  printf '%s' \"$decoded\"\n}}\nrepo=$(decode_hex '{encoded_path}')\ncase \"$repo\" in\n  \"~/\"*) repo=\"$HOME/${{repo#??}}\" ;;\nesac\nif [ ! -d \"$repo\" ]; then\n  printf '%s\\n' 'remote repository folder is not available' >&2\n  exit 2\nfi\nfind_jj() {{\n  if command -v jj >/dev/null 2>&1; then\n    command -v jj\n    return 0\n  fi\n  for candidate in \"$HOME/.cargo/bin/jj\" \"$HOME/.local/bin/jj\" \"$HOME/.local/share/mise/shims/jj\" \"$HOME/.asdf/shims/jj\" \"$HOME/.proto/shims/jj\" \"$HOME/.local/share/aquaproj-aqua/bin/jj\" \"$HOME/.nix-profile/bin/jj\" /opt/homebrew/bin/jj /home/linuxbrew/.linuxbrew/bin/jj /nix/var/nix/profiles/default/bin/jj /run/current-system/sw/bin/jj /opt/bin/jj /snap/bin/jj /usr/local/bin/jj /usr/bin/jj; do\n    if [ -x \"$candidate\" ]; then\n      printf '%s\\n' \"$candidate\"\n      return 0\n    fi\n  done\n  return 127\n}}\njj_bin=$(find_jj) || {{\n  printf '%s\\n' 'jj executable was not found in the remote non-interactive environment' >&2\n  exit 127\n}}\ncd \"$repo\"\nexec \"$jj_bin\" git init --colocate .\n"
+        r#"{SSH_PREAMBLE}
+repo=$(decode_hex '{encoded_path}')
+case "$repo" in
+  "~/"*) repo="$HOME/${{repo#??}}" ;;
+esac
+if [ ! -d "$repo" ]; then
+  printf '%s\n' 'remote repository folder is not available' >&2
+  exit 2
+fi
+{FIND_JJ}
+cd "$repo"
+exec "$jj_bin" git init --colocate .
+"#
     )
 }
 
@@ -1542,51 +1566,23 @@ fn remote_workspace_removal_script(
     let encoded_expected_root = encode_hex(expected_workspace_root);
     let encoded_expected_commit = encode_hex(expected_workspace_commit_id);
     format!(
-        "set -eu
-decode_hex() {{
-  encoded=$1
-  decoded=''
-  while [ -n \"$encoded\" ]; do
-    rest=${{encoded#??}}
-    byte=${{encoded%\"$rest\"}}
-    encoded=$rest
-    octal=$(printf '%03o' \"0x$byte\")
-    decoded=\"$decoded$(printf \"\\\\$octal\")\"
-  done
-  printf '%s' \"$decoded\"
-}}
+        r#"{SSH_PREAMBLE}
 repo=$(decode_hex '{encoded_path}')
 workspace=$(decode_hex '{encoded_name}')
 expected_root=$(decode_hex '{encoded_expected_root}')
 expected_commit=$(decode_hex '{encoded_expected_commit}')
-case \"$repo\" in
-  \"~/\"*) repo=\"$HOME/${{repo#??}}\" ;;
+case "$repo" in
+  "~/"*) repo="$HOME/${{repo#??}}" ;;
 esac
-find_jj() {{
-  if command -v jj >/dev/null 2>&1; then
-    command -v jj
-    return 0
-  fi
-  for candidate in \"$HOME/.cargo/bin/jj\" \"$HOME/.local/bin/jj\" \"$HOME/.local/share/mise/shims/jj\" \"$HOME/.asdf/shims/jj\" \"$HOME/.proto/shims/jj\" \"$HOME/.local/share/aquaproj-aqua/bin/jj\" \"$HOME/.nix-profile/bin/jj\" /opt/homebrew/bin/jj /home/linuxbrew/.linuxbrew/bin/jj /nix/var/nix/profiles/default/bin/jj /run/current-system/sw/bin/jj /opt/bin/jj /snap/bin/jj /usr/local/bin/jj /usr/bin/jj; do
-    if [ -x \"$candidate\" ]; then
-      printf '%s\\n' \"$candidate\"
-      return 0
-    fi
-  done
-  return 127
-}}
-jj_bin=$(find_jj) || {{
-  printf '%s\\n' 'jj executable was not found in the remote non-interactive environment' >&2
-  exit 127
-}}
-current_root=$(\"$jj_bin\" --repository \"$repo\" --ignore-working-copy root)
-target_root=$(\"$jj_bin\" --repository \"$repo\" --ignore-working-copy workspace root --name \"$workspace\")
-workspace_records=$(\"$jj_bin\" --repository \"$repo\" --ignore-working-copy workspace list -T 'name ++ \"\\t\" ++ stringify(target.commit_id()) ++ \"\\t\" ++ if(target.empty(), \"true\", \"false\") ++ \"\\n\"')
+{FIND_JJ}
+current_root=$("$jj_bin" --repository "$repo" --ignore-working-copy root)
+target_root=$("$jj_bin" --repository "$repo" --ignore-working-copy workspace root --name "$workspace")
+workspace_records=$("$jj_bin" --repository "$repo" --ignore-working-copy workspace list -T 'name ++ "\t" ++ stringify(target.commit_id()) ++ "\t" ++ if(target.empty(), "true", "false") ++ "\n"')
 target_commit=''
 target_empty=''
-tab=$(printf '\\t')
-while IFS=\"$tab\" read -r listed_name listed_commit listed_empty; do
-  if [ \"$listed_name\" = \"$workspace\" ]; then
+tab=$(printf '\t')
+while IFS="$tab" read -r listed_name listed_commit listed_empty; do
+  if [ "$listed_name" = "$workspace" ]; then
     target_commit=$listed_commit
     target_empty=$listed_empty
     break
@@ -1594,65 +1590,53 @@ while IFS=\"$tab\" read -r listed_name listed_commit listed_empty; do
 done <<EOF
 $workspace_records
 EOF
-if [ \"$target_root\" != \"$expected_root\" ]; then
-  printf '%s\\n' 'workspace directory changed after preview' >&2
+if [ "$target_root" != "$expected_root" ]; then
+  printf '%s\n' 'workspace directory changed after preview' >&2
   exit 75
 fi
-if [ \"$target_commit\" != \"$expected_commit\" ]; then
-  printf '%s\\n' 'workspace working-copy change changed after preview' >&2
+if [ "$target_commit" != "$expected_commit" ]; then
+  printf '%s\n' 'workspace working-copy change changed after preview' >&2
   exit 75
 fi
-if [ \"$target_empty\" != 'true' ]; then
-  printf '%s\\n' 'workspace working copy contains changes' >&2
+if [ "$target_empty" != 'true' ]; then
+  printf '%s\n' 'workspace working copy contains changes' >&2
   exit 65
 fi
-case \"$current_root\" in
+case "$current_root" in
   /*) ;;
-  *) printf '%s\\n' 'current workspace root failed the removal safety checks' >&2; exit 64 ;;
+  *) printf '%s\n' 'current workspace root failed the removal safety checks' >&2; exit 64 ;;
 esac
-case \"$target_root\" in
-  /) printf '%s\\n' 'workspace root failed the removal safety checks' >&2; exit 64 ;;
+case "$target_root" in
+  /) printf '%s\n' 'workspace root failed the removal safety checks' >&2; exit 64 ;;
   /*) ;;
-  *) printf '%s\\n' 'workspace root failed the removal safety checks' >&2; exit 64 ;;
+  *) printf '%s\n' 'workspace root failed the removal safety checks' >&2; exit 64 ;;
 esac
-if [ ! -d \"$target_root\" ] || [ -L \"$target_root\" ]; then
-  printf '%s\\n' 'workspace directory failed the removal safety checks' >&2
+if [ ! -d "$target_root" ] || [ -L "$target_root" ]; then
+  printf '%s\n' 'workspace directory failed the removal safety checks' >&2
   exit 64
 fi
-current_real=$(CDPATH= cd -- \"$current_root\" && pwd -P)
-target_real=$(CDPATH= cd -- \"$target_root\" && pwd -P)
-if [ \"$target_real\" = \"$current_real\" ]; then
-  printf '%s\\n' 'the current workspace cannot be removed' >&2
+current_real=$(CDPATH= cd -- "$current_root" && pwd -P)
+target_real=$(CDPATH= cd -- "$target_root" && pwd -P)
+if [ "$target_real" = "$current_real" ]; then
+  printf '%s\n' 'the current workspace cannot be removed' >&2
   exit 64
 fi
-case \"$current_real/\" in
-  \"$target_real/\"*) printf '%s\\n' 'workspace directory failed the removal safety checks' >&2; exit 64 ;;
+case "$current_real/" in
+  "$target_real/"*) printf '%s\n' 'workspace directory failed the removal safety checks' >&2; exit 64 ;;
 esac
-\"$jj_bin\" --repository \"$repo\" workspace forget -- \"$workspace\"
-\"$jj_bin\" --repository \"$repo\" abandon \"$expected_commit\"
-rm -rf -- \"$target_root\"
-if [ -e \"$target_root\" ] || [ -L \"$target_root\" ]; then
-  printf '%s\\n' 'workspace directory still exists after removal' >&2
+"$jj_bin" --repository "$repo" workspace forget -- "$workspace"
+"$jj_bin" --repository "$repo" abandon "$expected_commit"
+rm -rf -- "$target_root"
+if [ -e "$target_root" ] || [ -L "$target_root" ]; then
+  printf '%s\n' 'workspace directory still exists after removal' >&2
   exit 74
 fi
-"
+"#
     )
 }
 
-fn encode_hex(value: &str) -> String {
-    value
-        .as_bytes()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
 fn remote_directory_script(path: &str) -> String {
-    let encoded_path = path
-        .as_bytes()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+    let encoded_path = encode_hex(path);
     format!(
         "set -eu\nencoded='{encoded_path}'\ntarget=''\nwhile [ -n \"$encoded\" ]; do\n  rest=${{encoded#??}}\n  byte=${{encoded%\"$rest\"}}\n  encoded=$rest\n  octal=$(printf '%03o' \"0x$byte\")\n  target=\"$target$(printf \"\\\\$octal\")\"\ndone\ncase \"$target\" in\n  \"~/\"*) target=\"$HOME/${{target#??}}\" ;;\nesac\nif [ ! -d \"$target\" ]; then\n  printf '%s\\n' 'remote folder is not available' >&2\n  exit 2\nfi\ncd \"$target\"\ncurrent=$(pwd -P)\nprintf '%s\\0' \"$current\"\nfind \"$current\" -mindepth 1 -maxdepth 1 \\( -type d -o -type l \\) -exec sh -c 'for directory do if [ -d \"$directory\" ]; then printf \"%s\\0\" \"$directory\"; fi; done' sh {{}} +\n"
     )

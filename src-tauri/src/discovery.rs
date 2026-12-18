@@ -10,6 +10,7 @@ use crate::domain::{
 };
 use crate::driver::{DriverError, DriverErrorKind, redact_error};
 use crate::process::{CommandPlan, run_remote_command};
+use crate::remote_script::{SSH_PREAMBLE, encode_hex};
 
 const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_DISCOVERED_REPOSITORIES: usize = 500;
@@ -383,19 +384,7 @@ fn ssh_arguments(host: &str) -> Vec<OsString> {
 fn remote_discovery_script(root: &str, scan_depth: u8) -> String {
     let encoded_root = encode_hex(root);
     format!(
-        r#"set -eu
-decode_hex() {{
-  encoded=$1
-  decoded=''
-  while [ -n "$encoded" ]; do
-    rest=${{encoded#??}}
-    byte=${{encoded%"$rest"}}
-    encoded=$rest
-    octal=$(printf '%03o' "0x$byte")
-    decoded="$decoded$(printf "\\$octal")"
-  done
-  printf '%s' "$decoded"
-}}
+        r#"{SSH_PREAMBLE}
 target=$(decode_hex '{encoded_root}')
 case "$target" in
   "~/"*) target="$HOME/${{target#??}}" ;;
@@ -423,19 +412,7 @@ find "$current" -mindepth 1 -maxdepth {scan_depth} \
 fn remote_readiness_script(path: &str) -> String {
     let encoded_path = encode_hex(path);
     format!(
-        r#"set -eu
-decode_hex() {{
-  encoded=$1
-  decoded=''
-  while [ -n "$encoded" ]; do
-    rest=${{encoded#??}}
-    byte=${{encoded%"$rest"}}
-    encoded=$rest
-    octal=$(printf '%03o' "0x$byte")
-    decoded="$decoded$(printf "\\$octal")"
-  done
-  printf '%s' "$decoded"
-}}
+        r#"{SSH_PREAMBLE}
 repository=$(decode_hex '{encoded_path}')
 case "$repository" in
   "~/"*) repository="$HOME/${{repository#??}}" ;;
@@ -449,14 +426,6 @@ else
 fi
 "#
     )
-}
-
-fn encode_hex(value: &str) -> String {
-    value
-        .as_bytes()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
 }
 
 fn invalid_source(error: crate::domain::DomainError) -> DriverError {
