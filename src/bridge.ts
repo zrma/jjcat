@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { DemoBridge } from "./demo";
+import { InMemoryBridge } from "./development/InMemoryBridge";
 import type {
   AppError,
   HistoryRequest,
@@ -229,4 +229,5 @@ function normalizeError(error: unknown): never {
   throw { kind: "unknown", message: String(error) } satisfies AppError;
 }
 
-export const bridge: Bridge = isTauriRuntime ? new TauriBridge() : new DemoBridge();
+export const bridge: Bridge =
+  import.meta.env.DEV && !isTauriRuntime ? new InMemoryBridge() : new TauriBridge();

@@ -14,7 +14,6 @@ const dialogOptions = {
   repository: {
     titleId: "add-title",
     pickerTitle: "Choose a local Git or Jujutsu repository",
-    demoPath: "/fixtures/example-repository",
     locationLabel: "Repository location type",
     pathLabel: "Repository path",
     pathPlaceholder: "~/projects/repository",
@@ -27,7 +26,6 @@ const dialogOptions = {
   source: {
     titleId: "add-source-title",
     pickerTitle: "Choose a folder containing Git or Jujutsu repositories",
-    demoPath: "/fixtures",
     locationLabel: "Repository source location type",
     pathLabel: "Source folder",
     pathPlaceholder: "~/code/src",
@@ -97,13 +95,14 @@ export function AddRepositoryDialog(props: AddRepositoryProps) {
     setBrowsingLocal(true);
     setError(null);
     try {
-      const selectedPath = isTauriRuntime
-        ? await open({
-            directory: true,
-            multiple: false,
-            title: options.pickerTitle,
-          })
-        : options.demoPath;
+      const selectedPath =
+        import.meta.env.DEV && !isTauriRuntime
+          ? isSource ? "/fixtures" : "/fixtures/example-repository"
+          : await open({
+              directory: true,
+              multiple: false,
+              title: options.pickerTitle,
+            });
       if (!selectedPath || Array.isArray(selectedPath)) return;
       setLocalPath(selectedPath);
       suggestName(selectedPath);

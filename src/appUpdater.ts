@@ -1,3 +1,5 @@
+import { isTauriRuntime } from "./bridge";
+import { SimulatedAppUpdater } from "./development/SimulatedAppUpdater";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { relaunch } from "@tauri-apps/plugin-process";
 import {
@@ -57,48 +59,6 @@ class TauriAppUpdater implements AppUpdater {
   }
 }
 
-class DemoAppUpdater implements AppUpdater {
-  private readonly scenario = new URLSearchParams(window.location.search).get("appUpdate");
-  private update: AppUpdateInfo | null = null;
-
-  async check() {
-    if (this.scenario === "check-error") {
-      throw new Error("Synthetic update check failure.");
-    }
-    this.update =
-      this.scenario === "available" || this.scenario === "download-error"
-        ? {
-            currentVersion: "0.9.1",
-            version: "0.9.2",
-            date: "2026-07-30T00:00:00Z",
-            notes: "Synthetic updater state for rendered verification.",
-          }
-        : null;
-    return this.update;
-  }
-
-  async downloadAndInstall(
-    onProgress: (chunkLength: number, contentLength?: number) => void,
-  ) {
-    if (!this.update) throw new Error("No synthetic update is pending.");
-    for (const chunk of [18, 24, 28, 30]) {
-      await delay(600);
-      onProgress(chunk, 100);
-      if (this.scenario === "download-error" && chunk === 24) {
-        throw new Error("Synthetic updater download failure.");
-      }
-    }
-  }
-
-  async restart() {
-    document.body.dataset.updateRestartRequested = "true";
-  }
-
-  async onManualCheck(_handler: () => void) {
-    return () => undefined;
-  }
-}
-
 function updateInfo(update: Update): AppUpdateInfo {
   return {
     currentVersion: update.currentVersion,
@@ -108,15 +68,5 @@ function updateInfo(update: Update): AppUpdateInfo {
   };
 }
 
-function delay(milliseconds: number) {
-  return new Promise<void>((resolve) => {
-    window.setTimeout(resolve, milliseconds);
-  });
-}
-
-const isTauriRuntime =
-  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-
-export const appUpdater: AppUpdater = isTauriRuntime
-  ? new TauriAppUpdater()
-  : new DemoAppUpdater();
+export const appUpdater: AppUpdater =
+  import.meta.env.DEV && !isTauriRuntime ? new SimulatedAppUpdater() : new TauriAppUpdater();

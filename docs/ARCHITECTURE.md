@@ -5,6 +5,14 @@
 이 문서는 제품 경계와 runtime 결정을 소유한다. P0 evidence에 따라 desktop runtime은
 Tauri 2 + Rust 2024 core, frontend는 React + TypeScript + Vite로 확정했다.
 
+## 브라우저 개발 환경
+
+`pnpm dev`로 일반 브라우저에서 실행할 때만 `src/development/`의 `InMemoryBridge`와
+`SimulatedAppUpdater`를 사용한다. 초기 데이터는 `fixtures.ts`, 변경 미리보기와 적용은
+`mutations.ts`에서 관리한다. 새로고침하면 메모리 상태는 초기화된다.
+Tauri에서는 개발 중에도 실제 IPC를 사용한다. 배포 빌드에는 개발용 모듈이 포함되지 않으며
+일반 브라우저로 열면 데스크톱 앱 실행을 안내한다.
+
 ## System Shape
 
 ```text

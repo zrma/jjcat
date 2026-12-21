@@ -1,9 +1,6 @@
 import type {
   AppError,
   HistoryRequest,
-  BookmarkRef,
-  CachedProjection,
-  RegistrySnapshot,
   RepositoryDraft,
   RepositorySourceDraft,
   RepositoryRecord,
@@ -15,357 +12,28 @@ import type {
   OperationLogProjection,
   RevisionFileProjection,
   RevisionFileRequest,
-  RevisionTreeEntry,
   RevisionTreeProjection,
   ExecuteMutationRequest,
   MutationExecution,
   MutationIntent,
   MutationPreview,
   ChangeRow,
-  WorkspaceRow,
-} from "./types";
+} from "../types";
 import {
   repositoryLocationKey,
   repositoryReadiness,
-} from "./lib/repositorySources";
+} from "../lib/repositorySources";
+import { createRegistrySnapshot, fixtureFileContent, fixtureRevisionTree, projection } from "./fixtures";
+import { applyMutation, mutationPreviewContent } from "./mutations";
 
-const LOCAL_ID = "e21c6676-690c-5847-b407-137074516f66";
-const SSH_ID = "60223841-0e65-5848-9ba8-35f071629176";
-const LOCAL_SOURCE_ID = "source-local-fixtures";
-const SSH_SOURCE_ID = "source-ssh-fixtures";
-
-function change(
-  changeId: string,
-  commitId: string,
-  summary: string,
-  ageMinutes: number,
-  options: Partial<{
-    parents: string[];
-    parentCommitIds: string[];
-    bookmarks: BookmarkRef[];
-    tags: string[];
-    workingCopy: boolean;
-    workspaceCopies: string[];
-    empty: boolean;
-    files: { status: string; path: string; displayPath?: string }[];
-    conflict: boolean;
-    description: string;
-  }> = {},
-) {
-  const updatedAt = new Date(Date.now() - ageMinutes * 60_000).toISOString();
-  return {
-    changeId,
-    commitId,
-    summary,
-    description: options.description ?? summary,
-    author: "Avery Clark",
-    authorEmail: "avery@example.invalid",
-    authorTimestamp: new Date(Date.parse(updatedAt) - 45_000).toISOString(),
-    committer: "Jordan Lee",
-    committerEmail: "jordan@example.invalid",
-    committerTimestamp: updatedAt,
-    updatedAt,
-    bookmarks: options.bookmarks ?? [],
-    tags: options.tags ?? [],
-    parents: options.parents ?? [],
-    parentCommitIds: options.parentCommitIds ?? [],
-    files: options.files ?? [],
-    conflict: options.conflict ?? false,
-    workingCopy: options.workingCopy ?? false,
-    workspaceCopies: options.workspaceCopies ?? [],
-    empty: options.empty ?? false,
-  };
-}
-
-function projection(repositoryId: string, cachedAt: string, limit = 200): CachedProjection {
-  const fixtureHistory = Array.from({ length: 453 }, (_, index) => {
-    const sequence = index + 16;
-    const changeId = sequence.toString(16).padStart(12, "0");
-    const commitId = (sequence + 4_096).toString(16).padStart(12, "0");
-    return change(changeId, commitId, `chore: fixture history row ${sequence}`, 360 + index * 12, {
-      bookmarks:
-        index === 42
-          ? [{ name: "feature/remote-review", remote: "origin" }]
-          : index === 104
-            ? [{ name: "release-candidate", remote: null }]
-            : [],
-      parents: [
-        index === 104
-          ? "000000000000"
-          : index === 103
-            ? (sequence + 2).toString(16).padStart(12, "0")
-          : index === 452
-            ? "000000000000"
-            : (sequence + 1).toString(16).padStart(12, "0"),
-      ],
-    });
-  });
-  const rows = [
-    change(
-      "7f3a2b1c9d8e",
-      "8b1c2d3e4f5a60718293a4b5c6d7e8f901234567",
-      "feat: add repository identity",
-      0,
-      {
-      parents: ["6a7b8c9d0e1f"],
-      parentCommitIds: ["6b7c8d9e0f1a2031425364758697a8b9c0d1e2f3"],
-      bookmarks: [
-        { name: "main", remote: null },
-        { name: "main", remote: "git" },
-        { name: "main", remote: "origin" },
-        { name: "review-ready", remote: null },
-      ],
-      tags: ["v0.9.15"],
-      workingCopy: true,
-      workspaceCopies: ["default"],
-      description:
-        "feat: add repository identity\n\nKeep local and SSH repository identity stable across restarts.\n\nCo-authored-by: Fixture Bot <fixture@example.invalid>",
-      files: [
-        { status: "A", path: "src-tauri/src/domain.rs" },
-        { status: "M", path: "src/App.tsx" },
-        {
-          status: "R",
-          path: "src-tauri/tests/driver_integration.rs",
-          displayPath:
-            "src-tauri/tests/{legacy_driver.rs => driver_integration.rs}",
-        },
-      ],
-      },
-    ),
-    change(
-      "eeeeeeeeeeee",
-      "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-      "(no description)",
-      8,
-      {
-        parents: ["6a7b8c9d0e1f"],
-        parentCommitIds: ["6b7c8d9e0f1a2031425364758697a8b9c0d1e2f3"],
-        workspaceCopies: ["review"],
-        empty: true,
-      },
-    ),
-    change("6a7b8c9d0e1f", "6b7c8d9e0f1a", "test: cover SSH timeout", 18, {
-      parents: ["5e6f7a8b9c0d"],
-    }),
-    change("5e6f7a8b9c0d", "5f6a7b8c9d0e", "docs: define P0 boundary", 120, {
-      parents: ["4d5e6f7a8b9c"],
-      conflict: true,
-    }),
-    change("4d5e6f7a8b9c", "4e5f6a7b8c9d", "refactor: split config loader", 300, {
-      parents: ["3c4d5e6f7a8b", "2b3c4d5e6f7a"],
-    }),
-    change("3c4d5e6f7a8b", "3d4e5f6a7b8c", "feat: list SSH repositories", 1440, {
-      parents: ["2b3c4d5e6f7a"],
-    }),
-    change("2b3c4d5e6f7a", "2c3d4e5f6a7b", "chore: initialize jjcat", 2880, {
-      parents: ["000000000010"],
-    }),
-    ...fixtureHistory,
-    change("000000000000", "000000000000", "", 2880, { empty: true }),
-  ];
-  return {
-    cachedAt,
-    projection: {
-      repositoryId,
-      refreshedAt: cachedAt,
-      capability: {
-        detectedVersion: "0.43.0",
-        minimumVersion: "0.30.0",
-        supported: true,
-      },
-      changes: rows.slice(0, limit),
-      history: { operationId: "demo-history", hasMore: rows.length > limit },
-      conflicts: 1,
-      workingCopyHasChanges: true,
-      workingCopyFileCount: 3,
-      workspaces: [
-        {
-          name: "default",
-          root: "<repo-root>",
-          changeId: rows[0].changeId,
-          commitId: rows[0].commitId,
-          summary: rows[0].summary,
-          updatedAt: rows[0].updatedAt,
-          current: true,
-          empty: false,
-          conflict: false,
-          fileCount: 3,
-        },
-        {
-          name: "review",
-          root: "<workspace-root>/review",
-          changeId: rows[1].changeId,
-          commitId: rows[1].commitId,
-          summary: rows[1].summary,
-          updatedAt: rows[1].updatedAt,
-          current: false,
-          empty: true,
-          conflict: false,
-          fileCount: 0,
-        },
-      ],
-      syncStatus: {
-        available: true,
-        remoteHeads: 1,
-        outgoing: repositoryId === LOCAL_ID ? 3 : 1,
-        behind: repositoryId === LOCAL_ID ? 1 : 0,
-        basis: "lastFetched",
-      },
-    },
-  };
-}
-
-const DEMO_REVISION_PATHS = [
-  ".github/workflows/ci.yml",
-  "AGENTS.md",
-  "docs/ARCHITECTURE.md",
-  "docs/PRODUCT.md",
-  "package.json",
-  "src/App.tsx",
-  "src/components/ChangeWorkspace.tsx",
-  "src/components/DiffViewer.tsx",
-  "src/lib/diffQuickLook.ts",
-  "src/main.tsx",
-  "src-tauri/Cargo.toml",
-  "src-tauri/src/domain.rs",
-  "src-tauri/src/driver.rs",
-  "src-tauri/tests/driver_integration.rs",
-] as const;
-
-function demoRevisionTree(change: ChangeRow): RevisionTreeEntry[] {
-  const statusByPath = new Map(change.files.map((file) => [file.path, file.status]));
-  return DEMO_REVISION_PATHS.map((path) => ({
-    path,
-    fileType: "file",
-    conflict: path === "src-tauri/src/driver.rs" && change.conflict,
-    executable: false,
-    status: statusByPath.get(path) ?? null,
-  }));
-}
-
-function demoFileContent(path: string) {
-  const name = path.split("/").pop() ?? path;
-  if (path.endsWith(".json")) {
-    return `{
-  "name": "jjcat",
-  "version": "0.9.12",
-  "description": "Revision-aware repository cockpit"
-}\n`;
-  }
-  if (path.endsWith(".md")) {
-    return `# ${name}\n\nInspect every revision without leaving jjcat.\n`;
-  }
-  return [
-    `// ${name}`,
-    'import { useMemo } from "react";',
-    "",
-    "export function RevisionInspector() {",
-    '  const source = useMemo(() => "jj file annotate", []);',
-    "  return source;",
-    "}",
-    "",
-  ].join("\n");
-}
-
-export class DemoBridge {
-  private snapshot: RegistrySnapshot;
-  private active = new Map<string, AbortController>();
-  private historyPhase = new Map<string, "normal" | "undone" | "redone">();
-  private mutationPreviews = new Map<
+export class InMemoryBridge {
+  private readonly snapshot = createRegistrySnapshot();
+  private readonly active = new Map<string, AbortController>();
+  private readonly historyPhase = new Map<string, "normal" | "undone" | "redone">();
+  private readonly mutationPreviews = new Map<
     string,
     { repositoryId: string; intent: MutationIntent; preview: MutationPreview }
   >();
-
-  constructor() {
-    const now = new Date().toISOString();
-    const stale = new Date(Date.now() - 18 * 60_000).toISOString();
-    this.snapshot = {
-      recoveryNotice: null,
-      registry: {
-        schemaVersion: 4,
-        selectedRepository: LOCAL_ID,
-        openRepositoryIds: [LOCAL_ID, SSH_ID],
-        repositories: [
-          {
-            id: LOCAL_ID,
-            displayName: "jjcat",
-            location: { kind: "local", path: "/fixtures/jjcat" },
-            pinned: false,
-            lastOpenedAt: now,
-          },
-          {
-            id: SSH_ID,
-            displayName: "infra-lab",
-            location: { kind: "ssh", host: "fixture-host", path: "~/fixtures/infra-lab" },
-            pinned: true,
-            lastOpenedAt: stale,
-          },
-        ],
-        cachedProjections: {
-          [LOCAL_ID]: projection(LOCAL_ID, now),
-          [SSH_ID]: projection(SSH_ID, stale),
-        },
-        repositorySources: [
-          {
-            id: LOCAL_SOURCE_ID,
-            displayName: "Local projects",
-            location: { kind: "local", path: "/fixtures" },
-            scanDepth: 3,
-          },
-          {
-            id: SSH_SOURCE_ID,
-            displayName: "Fixture host",
-            location: { kind: "ssh", host: "fixture-host", path: "~/fixtures" },
-            scanDepth: 3,
-          },
-        ],
-        sourceCatalogs: {
-          [LOCAL_SOURCE_ID]: {
-            sourceId: LOCAL_SOURCE_ID,
-            scannedAt: now,
-            repositories: [
-              {
-                relativePath: "jjcat",
-                displayName: "jjcat",
-                location: { kind: "local", path: "/fixtures/jjcat" },
-              },
-              {
-                relativePath: "products/example-app",
-                displayName: "example-app",
-                location: { kind: "local", path: "/fixtures/products/example-app" },
-                readiness: "gitOnly",
-              },
-            ],
-          },
-          [SSH_SOURCE_ID]: {
-            sourceId: SSH_SOURCE_ID,
-            scannedAt: stale,
-            repositories: [
-              {
-                relativePath: "infra-lab",
-                displayName: "infra-lab",
-                location: {
-                  kind: "ssh",
-                  host: "fixture-host",
-                  path: "~/fixtures/infra-lab",
-                },
-              },
-              {
-                relativePath: "products/service-api",
-                displayName: "service-api",
-                location: {
-                  kind: "ssh",
-                  host: "fixture-host",
-                  path: "~/fixtures/products/service-api",
-                },
-                readiness: "gitOnly",
-              },
-            ],
-          },
-        },
-      },
-    };
-  }
 
   async loadRegistry() {
     return structuredClone(this.snapshot);
@@ -458,7 +126,7 @@ export class DemoBridge {
       repositoryId,
       changeId,
       commitId,
-      entries: demoRevisionTree(change),
+      entries: fixtureRevisionTree(change),
       truncated: false,
     };
   }
@@ -475,7 +143,7 @@ export class DemoBridge {
         candidate.commitId === request.commitId,
     ) ?? projection?.changes[0];
     const entry = change
-      ? demoRevisionTree(change).find((candidate) => candidate.path === request.path)
+      ? fixtureRevisionTree(change).find((candidate) => candidate.path === request.path)
       : undefined;
     if (!entry) {
       throw {
@@ -489,7 +157,7 @@ export class DemoBridge {
       changeId: request.changeId,
       commitId: request.commitId,
       entry,
-      content: demoFileContent(request.path),
+      content: fixtureFileContent(request.path),
       binary: false,
       truncated: false,
     };
@@ -498,7 +166,7 @@ export class DemoBridge {
   async loadFileTimeline(
     request: RevisionFileRequest,
   ): Promise<FileTimelineProjection> {
-    const content = demoFileContent(request.path).split("\n");
+    const content = fixtureFileContent(request.path).split("\n");
     const now = Date.now();
     const completeHistory = [
       {
@@ -714,11 +382,7 @@ export class DemoBridge {
         } satisfies AppError;
       }
     }
-    const content = mutationPreviewContent(
-      intent,
-      projection.changes,
-      projection.workspaces,
-    );
+    const content = mutationPreviewContent(intent, projection.workspaces);
     const token = crypto.randomUUID();
     const preview: MutationPreview = {
       token,
@@ -758,7 +422,7 @@ export class DemoBridge {
           (workspace) => workspace.name === removedWorkspaceName,
         )?.commitId
       : undefined;
-    applyDemoMutation(cached.projection.changes, stored.intent, stored.preview.candidates);
+    applyMutation(cached.projection.changes, stored.intent, stored.preview.candidates);
     this.historyPhase.set(
       stored.repositoryId,
       stored.intent.kind === "undo"
@@ -1141,260 +805,5 @@ export class DemoBridge {
       throw { kind: "notFound", message: "Repository is not registered." } satisfies AppError;
     }
     return repository;
-  }
-}
-
-function mutationPreviewContent(
-  intent: MutationIntent,
-  changes: ChangeRow[],
-  workspaces: WorkspaceRow[],
-): Omit<
-  MutationPreview,
-  | "token"
-  | "repositoryId"
-  | "repositoryDisplayName"
-  | "kind"
-  | "expectedOperationId"
-  | "candidates"
-> {
-  const target = (label: string, commitId: string) => ({
-    label,
-    value: commitId,
-    commitId,
-  });
-  const details: Record<
-    MutationIntent["kind"],
-    { title: string; effect: string; risk: MutationPreview["risk"] }
-  > = {
-    new: {
-      title: "Create change",
-      effect: "Create a new working-copy change on the selected parent.",
-      risk: "workingCopy",
-    },
-    edit: {
-      title: "Edit change",
-      effect: "Move the working copy to the selected change.",
-      risk: "workingCopy",
-    },
-    describe: {
-      title: "Describe change",
-      effect: "Replace the full description of the selected change.",
-      risk: "workingCopy",
-    },
-    fetch: {
-      title: "Fetch remote",
-      effect: "Contact the Git remote and refresh stored remote bookmarks.",
-      risk: "network",
-    },
-    rebase: {
-      title: "Rebase change",
-      effect: "Rewrite the source change onto the exact destination.",
-      risk: "rewrite",
-    },
-    squash: {
-      title: "Squash change",
-      effect: "Move the source diff into the selected destination.",
-      risk: "rewrite",
-    },
-    split: {
-      title: "Split change",
-      effect: "Move the selected paths into a new change.",
-      risk: "rewrite",
-    },
-    abandon: {
-      title: "Abandon change",
-      effect: "Remove the selected change while preserving descendants.",
-      risk: "destructive",
-    },
-    pruneEmpty: {
-      title: "Prune empty changes",
-      effect:
-        "Abandon only mutable, unreferenced empty changes; current, root, and bookmarked changes stay protected.",
-      risk: "destructive",
-    },
-    removeWorkspace: {
-      title: "Remove workspace",
-      effect:
-        "Abandon its empty working-copy change, unregister the workspace, and permanently delete its directory, including untracked and ignored files.",
-      risk: "destructive",
-    },
-    undo: {
-      title: "Undo operation",
-      effect: "Undo the exact current repository operation.",
-      risk: "recovery",
-    },
-    redo: {
-      title: "Redo operation",
-      effect: "Redo the most recently undone repository operation.",
-      risk: "recovery",
-    },
-    bookmarkMove: {
-      title: "Move bookmark",
-      effect: "Move the local bookmark to the exact selected change.",
-      risk: "rewrite",
-    },
-    push: {
-      title: "Push bookmark",
-      effect: "Update the remote bookmark using Jujutsu safety checks.",
-      risk: "remoteWrite",
-    },
-  };
-  let targets: MutationPreview["targets"] = [];
-  switch (intent.kind) {
-    case "new":
-      targets = intent.parentCommitIds.map((id) => target("Parent", id));
-      break;
-    case "edit":
-    case "describe":
-      targets = [target("Change", intent.targetCommitId)];
-      break;
-    case "fetch":
-      targets = [{ label: "Remote", value: intent.remote ?? "Configured default", commitId: null }];
-      break;
-    case "rebase":
-    case "squash":
-      targets = [
-        target("Source", intent.sourceCommitId),
-        target("Destination", intent.destinationCommitId),
-      ];
-      break;
-    case "split":
-      targets = [
-        target("Source", intent.sourceCommitId),
-        ...intent.paths.map((path) => ({ label: "Path", value: path, commitId: null })),
-      ];
-      break;
-    case "abandon":
-      targets = intent.targetCommitIds.map((id) => target("Change", id));
-      break;
-    case "pruneEmpty":
-      targets = [];
-      break;
-    case "removeWorkspace": {
-      const workspace = workspaces.find((candidate) => candidate.name === intent.name);
-      targets = [
-        { label: "Workspace", value: intent.name, commitId: null },
-        {
-          label: "Directory",
-          value: workspace?.root || "Path unavailable",
-          commitId: null,
-        },
-        {
-          label: "Working-copy change",
-          value: workspace?.commitId || "Unavailable",
-          commitId: workspace?.commitId ?? null,
-        },
-      ];
-      break;
-    }
-    case "undo":
-    case "redo":
-      targets = [{ label: "Operation", value: intent.operationId, commitId: null }];
-      break;
-    case "bookmarkMove":
-      targets = [
-        { label: "Bookmark", value: intent.name, commitId: null },
-        target("Destination", intent.targetCommitId),
-      ];
-      break;
-    case "push":
-      targets = [
-        { label: "Bookmark", value: intent.name, commitId: null },
-        { label: "Remote", value: intent.remote, commitId: null },
-      ];
-      break;
-  }
-  return {
-    ...details[intent.kind],
-    title:
-      intent.kind === "push"
-        ? `Push ${intent.name} to ${intent.remote}`
-        : details[intent.kind].title,
-    targets,
-  };
-}
-
-function applyDemoMutation(
-  changes: ChangeRow[],
-  intent: MutationIntent,
-  candidates: MutationPreview["candidates"],
-) {
-  const find = (commitId: string) =>
-    changes.find((candidate) => candidate.commitId === commitId);
-  switch (intent.kind) {
-    case "edit":
-      changes.forEach((item) => {
-        item.workingCopy = item.commitId === intent.targetCommitId;
-      });
-      break;
-    case "describe": {
-      const selected = find(intent.targetCommitId);
-      if (selected) {
-        selected.description = intent.message;
-        selected.summary = intent.message.split("\n")[0] || "(no description)";
-      }
-      break;
-    }
-    case "rebase": {
-      const source = find(intent.sourceCommitId);
-      const destination = find(intent.destinationCommitId);
-      if (source && destination) {
-        source.parents = [destination.changeId];
-        source.parentCommitIds = [destination.commitId];
-      }
-      break;
-    }
-    case "squash":
-    case "abandon": {
-      const removed =
-        intent.kind === "squash"
-          ? new Set([intent.sourceCommitId])
-          : new Set(intent.targetCommitIds);
-      for (let index = changes.length - 1; index >= 0; index -= 1) {
-        if (removed.has(changes[index].commitId)) changes.splice(index, 1);
-      }
-      break;
-    }
-    case "pruneEmpty": {
-      const removed = new Set(candidates.map((candidate) => candidate.commitId));
-      for (let index = changes.length - 1; index >= 0; index -= 1) {
-        if (removed.has(changes[index].commitId)) changes.splice(index, 1);
-      }
-      break;
-    }
-    case "removeWorkspace":
-      break;
-    case "bookmarkMove": {
-      changes.forEach((item) => {
-        item.bookmarks = item.bookmarks.filter(
-          (bookmark) => bookmark.remote !== null || bookmark.name !== intent.name,
-        );
-      });
-      find(intent.targetCommitId)?.bookmarks.push({ name: intent.name, remote: null });
-      break;
-    }
-    case "push": {
-      const local = changes.find((item) =>
-        item.bookmarks.some(
-          (bookmark) => bookmark.name === intent.name && bookmark.remote === null,
-        ),
-      );
-      if (
-        local &&
-        !local.bookmarks.some(
-          (bookmark) =>
-            bookmark.name === intent.name && bookmark.remote === intent.remote,
-        )
-      ) {
-        local.bookmarks.push({ name: intent.name, remote: intent.remote });
-      }
-      break;
-    }
-    case "new":
-    case "fetch":
-    case "split":
-    case "undo":
-    case "redo":
-      break;
   }
 }
