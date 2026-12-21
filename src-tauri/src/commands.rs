@@ -300,38 +300,14 @@ pub async fn load_change_details(
     commit_id: String,
     state: State<'_, AppState>,
 ) -> Result<ChangeRow, AppError> {
-    let repository = {
-        let store = state.store.lock().await;
-        let loaded = store.load().map_err(storage_error)?;
-        let repository = loaded
-            .registry
-            .repositories
-            .iter()
-            .find(|repository| repository.id == repository_id)
-            .cloned()
-            .ok_or_else(|| AppError {
-                kind: AppErrorKind::NotFound,
-                message: "repository is not registered".into(),
-            })?;
-        let projection = loaded
-            .registry
-            .cached_projections
-            .get(&repository_id)
-            .ok_or_else(|| AppError {
-                kind: AppErrorKind::InvalidInput,
-                message: "refresh the repository before loading change details".into(),
-            })?;
-        projection
-            .projection
-            .changes
-            .iter()
-            .find(|change| change.change_id == change_id && change.commit_id == commit_id)
-            .ok_or_else(|| AppError {
-                kind: AppErrorKind::InvalidInput,
-                message: "the selected revision is no longer in the cached projection".into(),
-            })?;
-        repository
-    };
+    let repository = find_cached_revision(
+        &repository_id,
+        &change_id,
+        &commit_id,
+        &state,
+        "refresh the repository before loading change details",
+    )
+    .await?;
 
     state
         .driver
@@ -420,7 +396,14 @@ pub async fn load_revision_tree(
     commit_id: String,
     state: State<'_, AppState>,
 ) -> Result<RevisionTreeProjection, AppError> {
-    let repository = find_cached_revision(&repository_id, &change_id, &commit_id, &state).await?;
+    let repository = find_cached_revision(
+        &repository_id,
+        &change_id,
+        &commit_id,
+        &state,
+        "refresh the repository before inspecting its file tree",
+    )
+    .await?;
     let details = state
         .driver
         .change_details(
@@ -1164,6 +1147,7 @@ async fn find_cached_revision(
     change_id: &str,
     commit_id: &str,
     state: &State<'_, AppState>,
+    refresh_message: &'static str,
 ) -> Result<RepositoryRecord, AppError> {
     let store = state.store.lock().await;
     let loaded = store.load().map_err(storage_error)?;
@@ -1183,7 +1167,7 @@ async fn find_cached_revision(
         .get(repository_id)
         .ok_or_else(|| AppError {
             kind: AppErrorKind::InvalidInput,
-            message: "refresh the repository before inspecting its file tree".into(),
+            message: refresh_message.into(),
         })?;
     projection
         .projection
