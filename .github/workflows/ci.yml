@@ -12,16 +12,38 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Select required checks
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -eu
+          mode=full
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] || { [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_EVENT_NAME" = push ]; }; then
+            plan=$(python3 .ai-first/verify.py --plan --base "$BASE_SHA")
+            mode=$(printf '%s' "$plan" | python3 -c 'import json,sys; print(json.load(sys.stdin)["scope"]["mode"])')
+          fi
+          case "$mode" in full|scoped) ;; *) exit 1 ;; esac
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          if [ "$mode" = scoped ]; then
+            python3 .ai-first/verify.py --run --base "$BASE_SHA" --summary
+          fi
 
       - uses: pnpm/action-setup@v6
+        if: steps.scope.outputs.mode == 'full'
         with:
           version: 10.24.0
           run_install: false
       - uses: actions/setup-node@v7
+        if: steps.scope.outputs.mode == 'full'
         with:
           node-version: 24
           cache: pnpm
       - name: Install Tauri system dependencies
+        if: steps.scope.outputs.mode == 'full'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -35,6 +57,7 @@ jobs:
             libxdo-dev \
             wget
       - name: Install Jujutsu
+        if: steps.scope.outputs.mode == 'full'
         env:
           JJCAT_JJ_VERSION: 0.43.0
           JJCAT_JJ_X86_64_LINUX_SHA256: 59e5588583ac82b623239929368c65b90735931c0f26b5a16c1f04d5bb97643d
@@ -53,4 +76,6 @@ jobs:
           echo "$jj_bin_dir" >> "$GITHUB_PATH"
           "$jj_bin_dir/jj" --version
       - run: pnpm install --frozen-lockfile
+        if: steps.scope.outputs.mode == 'full'
       - run: scripts/check.sh
+        if: steps.scope.outputs.mode == 'full'
