@@ -83,6 +83,10 @@ pnpm tauri dev
 `pnpm dev`는 브라우저에서 frontend만 실행한다. 폴더 선택, 로컬 명령 실행과
 SSH 연결을 포함한 데스크톱 기능은 `pnpm tauri dev`로 확인한다.
 
+`pnpm lint`는 폐기 예정 API와 처리하지 않은 Promise 등을 검사한다.
+빌드는 TypeScript 7의 `tsc`를 사용하고, ESLint에는 TypeScript 6 호환 API를 제공한다.
+`pnpm build`는 미사용 변수와 매개변수를 검사하고 배포 번들에 개발용 코드가 들어가면 실패한다.
+
 전체 로컬 검증:
 
 ```sh

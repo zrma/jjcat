@@ -1085,6 +1085,18 @@ function ChangeRows({
       style={virtualized ? { height: range.totalHeight } : undefined}
       data-rendered-rows={visibleItems.length}
     >
+      <span className="sr-only" role="status">
+        {activeDrag && (
+          <>
+            {activeDrag.kind === "bookmarkMove"
+              ? `Moving bookmark ${activeDrag.name}.`
+              : `Rebasing commit ${activeDrag.sourceCommitId.slice(0, 12)}.`}
+            {dropTarget
+              ? ` Release on ${dropTarget.slice(0, 12)} to preview.`
+              : " Drag over a different change to choose a destination."}
+          </>
+        )}
+      </span>
       {visibleItems.map((item, visibleIndex) => {
         const displayIndex = range.startIndex + visibleIndex;
         if (item.kind === "fold") {
@@ -1138,11 +1150,6 @@ function ChangeRows({
               );
             }}
             data-commit-id={change.commitId}
-            aria-grabbed={
-              change.commitId === rebaseSourceCommitId ||
-              (activeDrag?.kind === "rebase" &&
-                change.commitId === activeDrag.sourceCommitId)
-            }
             title="Drag this change onto another change to preview a rebase"
             onPointerDown={(event) => {
               const target = event.target;
@@ -1217,6 +1224,17 @@ function ChangeRows({
                     bookmarkDrag?.sourceCommitId === change.commitId
                       ? bookmarkDrag.name
                       : null,
+                  onActivate: (bookmark) => {
+                    onLaunchMutation({
+                      intent: {
+                        kind: "bookmarkMove",
+                        name: bookmark.name,
+                        targetCommitId: change.commitId,
+                      },
+                      previewImmediately: false,
+                      chooseBookmarkDestination: true,
+                    });
+                  },
                   onPointerDown: (bookmark, event) => {
                     if (event.button !== 0 || event.pointerType === "touch") {
                       return;
@@ -1426,7 +1444,7 @@ function DagCell({
       data-lane={layout.lane}
       data-lane-overflow={layout.lane >= MAX_VISIBLE_DAG_LANES ? "true" : undefined}
     >
-      {comparing && previousLayout ? (
+      {comparing ? (
         <>
           <DagSvg
             change={change}

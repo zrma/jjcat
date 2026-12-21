@@ -10,7 +10,7 @@ const SAFE_ARGUMENT = /^[A-Za-z0-9_@%+=:,./-]+$/;
 function quoteArgument(value: string) {
   if (value.length === 0) return "''";
   if (SAFE_ARGUMENT.test(value)) return value;
-  return `'${value.replaceAll("'", `'\"'\"'`)}'`;
+  return `'${value.replaceAll("'", `'"'"'`)}'`;
 }
 
 function command(args: string[]) {

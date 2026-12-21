@@ -107,13 +107,17 @@ export function AddRepositoryDialog(props: AddRepositoryProps) {
       setLocalPath(selectedPath);
       suggestName(selectedPath);
     } catch (browseError) {
-      setError((browseError as AppError).message ?? "The local folder could not be opened.");
+      setError(
+        typeof browseError === "object" && browseError && "message" in browseError
+          ? String(browseError.message)
+          : "The local folder could not be opened.",
+      );
     } finally {
       setBrowsingLocal(false);
     }
   }
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
     setError(null);

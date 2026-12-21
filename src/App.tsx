@@ -19,7 +19,6 @@ import {
   FileDiff,
   FolderOpen,
   FolderGit2,
-  GitBranch,
   GitPullRequestArrow,
   History,
   Laptop,
@@ -141,6 +140,7 @@ type RepositoryTabPointerDrag = {
 type MutationDialogState = {
   initialIntent: MutationIntent;
   previewImmediately: boolean;
+  chooseBookmarkDestination?: boolean;
 };
 type GitOnboardingTarget =
   | {
@@ -981,8 +981,8 @@ function App() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
         if (!searchInputRef.current) return;
         event.preventDefault();
-        searchInputRef.current?.focus();
-        searchInputRef.current?.select();
+        searchInputRef.current.focus();
+        searchInputRef.current.select();
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -1084,6 +1084,7 @@ function App() {
           previewImmediately: true,
         });
         setRebaseSourceCommitId(null);
+        setRebaseSelectionNotice(null);
       }
       if (event.key === "Escape" && rebaseSourceCommitId && !mutationDialog) {
         setRebaseSourceCommitId(null);
@@ -2411,9 +2412,10 @@ function App() {
               onRequestRedo={(operationId) =>
                 void executeHistoryStep("redo", operationId)
               }
-              onLaunchMutation={({ intent, previewImmediately }) => {
+              onLaunchMutation={({ intent, previewImmediately, chooseBookmarkDestination }) => {
                 setMutationDialog({
                   initialIntent: intent,
+                  chooseBookmarkDestination,
                   previewImmediately,
                 });
                 if (intent.kind === "rebase") {
@@ -2589,6 +2591,7 @@ function App() {
           selectedChange={selectedChange}
           initialIntent={mutationDialog.initialIntent}
           previewImmediately={mutationDialog.previewImmediately}
+          chooseBookmarkDestination={mutationDialog.chooseBookmarkDestination}
           onClose={() => setMutationDialog(null)}
           onExecutionStarted={(title, kind, commands) =>
             startActivity({

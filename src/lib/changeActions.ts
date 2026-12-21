@@ -13,6 +13,7 @@ export type ChangeActionKind =
 export interface MutationLaunch {
   intent: MutationIntent;
   previewImmediately: boolean;
+  chooseBookmarkDestination?: boolean;
 }
 
 export function canSplitChange(commitId: string) {

@@ -12,8 +12,8 @@ const changes: ChangeRow[] = Array.from({ length: 80 }, (_, i) => ({
 describe("history fold focus targets", () => {
   it("follows the expanded control beyond the previous virtual window", () => {
     const before = foldHistory(changes, "change-0", new Set());
-    const fold = before.find(item => item.kind === "fold")!;
-    if (fold.kind !== "fold") throw new Error("fixture fold missing");
+    const fold = before.find(item => item.kind === "fold");
+    if (!fold) throw new Error("fixture fold missing");
     const state = updateHistoryExpansion(changes, {
       revealedChangeIds: new Set(), contextAnchorChangeIds: new Set(),
     }, fold, fold.totalCount, "change-0");
@@ -25,8 +25,8 @@ describe("history fold focus targets", () => {
 
   it("finds a merged control after collapsing removes a temporary context anchor", () => {
     const before = foldHistory(changes, "change-30", new Set());
-    const upper = before.find(item => item.kind === "fold")!;
-    if (upper.kind !== "fold") throw new Error("fixture fold missing");
+    const upper = before.find(item => item.kind === "fold");
+    if (!upper) throw new Error("fixture fold missing");
     const merged = foldHistory(changes, "change-0", new Set());
     const target = historyFoldFocusTarget(merged, upper.startIndex, "change-0");
     expect(target?.item).toMatchObject({ kind: "fold", startIndex: 2, endIndex: 79 });

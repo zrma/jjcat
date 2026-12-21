@@ -229,8 +229,8 @@ describe("history page append", () => {
       change(`change-${index}`, { workingCopy: index === 0 }),
     );
     const first = pages.slice(0, 200);
-    const fold = foldHistory(first, "change-0", new Set()).find(item => item.kind === "fold")!;
-    if (fold.kind !== "fold") throw new Error("fixture needs a folded interval");
+    const fold = foldHistory(first, "change-0", new Set()).find(item => item.kind === "fold");
+    if (!fold) throw new Error("fixture needs a folded interval");
     const revealed = revealHistoryFold(first, new Set(), fold, fold.totalCount);
     const before = foldHistory(first, "change-199", revealed);
     const after = foldHistory(pages, "change-199", revealed);

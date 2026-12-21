@@ -9,6 +9,7 @@ scripts/check-repository-contract.py
 scripts/check-release-version.py
 scripts/check-publication-boundary.py --self-test
 
+pnpm lint
 pnpm test
 pnpm build
 

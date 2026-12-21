@@ -5,6 +5,7 @@ import type { BookmarkRef } from "../types";
 
 export interface LocalBookmarkDragHandlers {
   activeName: string | null;
+  onActivate: (bookmark: BookmarkRef) => void;
   onPointerDown: (
     bookmark: BookmarkRef,
     event: ReactPointerEvent<HTMLButtonElement>,
@@ -85,7 +86,15 @@ export function BookmarkLabels({
             className={`bookmark-label local movable ${localBookmarkDrag.activeName === primary.name ? "dragging" : ""}`}
             title={`${title}. Drag onto another change to preview moving it.`}
             aria-label={`Move local bookmark ${primary.name}`}
-            aria-grabbed={localBookmarkDrag.activeName === primary.name}
+            aria-haspopup="dialog"
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+            }}
+            onClick={(event) => {
+              if (event.detail !== 0) return;
+              event.stopPropagation();
+              localBookmarkDrag.onActivate(primary);
+            }}
             data-bookmark-name={primary.name}
             onPointerDown={(event) =>
               localBookmarkDrag.onPointerDown(primary, event)

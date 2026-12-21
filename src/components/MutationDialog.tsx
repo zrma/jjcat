@@ -19,6 +19,7 @@ import {
   requiresExplicitPointerConfirmation,
   supportsMutationDecisionShortcuts,
 } from "../lib/mutationShortcuts";
+import { historyDropLaunch } from "../lib/historyDrag";
 import { jjMutationCommands } from "../lib/jjCommand";
 import type {
   AppError,
@@ -37,6 +38,7 @@ interface MutationDialogProps {
   selectedChange?: ChangeRow;
   initialIntent: MutationIntent;
   previewImmediately: boolean;
+  chooseBookmarkDestination?: boolean;
   onClose: () => void;
   onExecutionStarted: (
     title: string,
@@ -84,6 +86,7 @@ export function MutationDialog({
   selectedChange,
   initialIntent,
   previewImmediately,
+  chooseBookmarkDestination = false,
   onClose,
   onExecutionStarted,
   onExecutionFailed,
@@ -103,9 +106,11 @@ export function MutationDialog({
             : fallback?.commitId ?? "",
   );
   const [destinationCommitId, setDestinationCommitId] = useState(
-    "destinationCommitId" in initialIntent
-      ? initialIntent.destinationCommitId
-      : fallback?.parentCommitIds?.[0] ?? changes[1]?.commitId ?? "",
+    chooseBookmarkDestination
+      ? ""
+      : "destinationCommitId" in initialIntent
+        ? initialIntent.destinationCommitId
+        : fallback?.parentCommitIds?.[0] ?? changes[1]?.commitId ?? "",
   );
   const [message, setMessage] = useState(
     initialIntent.kind === "describe"
@@ -143,6 +148,17 @@ export function MutationDialog({
   );
   const [error, setError] = useState<string | null>(null);
   const initialPreviewStarted = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (!chooseBookmarkDestination) return;
+    const trigger = document.activeElement;
+    formRef.current?.querySelector("select")?.focus();
+    return () => {
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+    };
+  }, [chooseBookmarkDestination]);
+
   const contextChange =
     changes.find((change) => change.commitId === sourceCommitId) ?? fallback;
 
@@ -176,11 +192,17 @@ export function MutationDialog({
       case "pruneEmpty":
         return { kind };
       case "removeWorkspace":
-        return initialIntent.kind === "removeWorkspace" ? initialIntent : null;
       case "undo":
       case "redo":
-        return initialIntent.kind === kind ? initialIntent : null;
+        return initialIntent;
       case "bookmarkMove":
+        if (chooseBookmarkDestination) {
+          return historyDropLaunch(
+            changes,
+            { kind, sourceCommitId, name: bookmark },
+            destinationCommitId,
+          )?.intent ?? null;
+        }
         return { kind, name: bookmark.trim(), targetCommitId: target };
       case "push":
         return { kind, name: bookmark.trim(), remote: remote.trim() };
@@ -323,13 +345,14 @@ export function MutationDialog({
 
         {!preview ? (
           <form
+            ref={formRef}
             className="mutation-form"
             onSubmit={(event) => {
               event.preventDefault();
               void requestPreview();
             }}
           >
-            {contextChange &&
+            {contextChange && !chooseBookmarkDestination &&
               ["describe", "rebase", "squash", "split", "bookmarkMove"].includes(
                 kind,
               ) && (
@@ -340,14 +363,15 @@ export function MutationDialog({
                 </div>
               )}
 
-            {(kind === "rebase" || kind === "squash") && (
+            {(chooseBookmarkDestination || kind === "rebase" || kind === "squash") && (
               <ChangeSelect
                 label="Destination change"
+                disabled={loading}
                 changes={changes}
                 value={destinationCommitId}
                 onChange={setDestinationCommitId}
                 exclude={sourceCommitId}
-                excludeRoot={kind === "squash"}
+                excludeRoot={chooseBookmarkDestination || kind === "squash"}
               />
             )}
 
@@ -387,6 +411,7 @@ export function MutationDialog({
               <label>
                 Bookmark
                 <input
+                  readOnly={chooseBookmarkDestination}
                   value={bookmark}
                   onChange={(event) => setBookmark(event.target.value)}
                 />
@@ -446,7 +471,11 @@ export function MutationDialog({
               <button type="button" className="secondary" onClick={onClose}>
                 Cancel
               </button>
-              <button type="submit" className="primary" disabled={loading}>
+              <button
+                type="submit"
+                className="primary"
+                disabled={loading || (chooseBookmarkDestination && !destinationCommitId)}
+              >
                 {loading ? (
                   <span className="button-activity">
                     <CliSpinner /> Building preview…
@@ -634,6 +663,7 @@ function ChangeSelect({
   value,
   exclude,
   excludeRoot = false,
+  disabled,
   onChange,
 }: {
   label: string;
@@ -641,12 +671,14 @@ function ChangeSelect({
   value: string;
   exclude?: string;
   excludeRoot?: boolean;
+  disabled: boolean;
   onChange: (value: string) => void;
 }) {
   return (
     <label>
       {label}
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
+      <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+        {!value && <option value="" disabled>Choose a destination</option>}
         {changes
           .filter(
             (change) =>
