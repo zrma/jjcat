@@ -37,10 +37,11 @@ publication:
   policy: docs/PUBLICATION.md
 
 security:
-  accepted_advisories:
+  accepted_advisories: []
+  dependency_checks:
     - id: RUSTSEC-2024-0429
-      scope: upstream-linux-transitive
-      review: dependency-refresh-or-linux-distribution
+      package: glib
+      minimum_version: "0.20.0"
 
 commands:
   start_work: scripts/start-work.sh --work-id <work-id>

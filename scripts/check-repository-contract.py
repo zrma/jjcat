@@ -122,8 +122,9 @@ for fragment in (
     "remote: https://github.com/zrma/jjcat",
     "license_status: Apache-2.0",
     "id: RUSTSEC-2024-0429",
-    "scope: upstream-linux-transitive",
-    "review: dependency-refresh-or-linux-distribution",
+    "accepted_advisories: []",
+    "package: glib",
+    'minimum_version: "0.20.0"',
     "application_identifier: com.1day1coding.jjcat",
     "status: selected",
     "desktop: Tauri 2",
@@ -187,12 +188,18 @@ if '"license": "Apache-2.0"' not in package_manifest:
     fail("frontend package license differs from Apache-2.0")
 if "Apache License 2.0" not in readme or "Apache License 2.0" not in handoff:
     fail("README or handoff license declaration differs from Apache-2.0")
-if "RUSTSEC-2024-0429" not in security or "upstream-linux-transitive" not in security:
-    fail("security policy does not track the accepted upstream advisory")
-if "dependency-refresh-or-linux-distribution" not in security:
-    fail("security policy does not define the upstream advisory review boundary")
-if "RUSTSEC-2024-0429" not in roadmap:
-    fail("distribution roadmap does not require upstream advisory review")
+if "RUSTSEC-2024-0429" not in security or "RUSTSEC-2024-0429" not in roadmap:
+    fail("security policy and roadmap must record the GTK advisory resolution")
+
+# 현재 빌드 대상에서 제외된 GTK 의존성과 중복 버전도 모두 검사한다.
+for package in tomllib.loads(read("src-tauri/Cargo.lock"))["package"]:
+    if package["name"] != "glib":
+        continue
+    version = package["version"].split("+", 1)[0]
+    release, _, prerelease = version.partition("-")
+    numbers = tuple(map(int, release.split(".")))
+    if numbers < (0, 20, 0) or (numbers == (0, 20, 0) and prerelease):
+        fail("RUSTSEC-2024-0429: glib must be at least 0.20.0")
 
 cargo_version = tomllib.loads(cargo_manifest).get("package", {}).get("version")
 tauri_version = tauri_config.get("version")

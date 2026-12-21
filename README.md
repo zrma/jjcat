@@ -69,7 +69,7 @@ OpenSSH host alias로 비대화형 접속이 가능해야 한다.
 
 ## 소스에서 실행하기
 
-개발에는 Node.js, `pnpm`, Rust toolchain(`cargo` 포함), Jujutsu CLI와
+개발에는 Node.js, `pnpm`, Rust 1.94 이상(`cargo` 포함), Jujutsu CLI와
 Tauri 2의 플랫폼별 빌드 도구가 필요하다. `pnpm` 버전은
 [package.json](package.json)의 `packageManager`를 따른다.
 

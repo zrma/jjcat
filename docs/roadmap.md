@@ -92,7 +92,7 @@ History pagination을 `v0.9.22`로 배포하고 공개 artifact·native updater�
   signing/notarization은 배포량 또는 지원 비용이 구독을 정당화할 때만 새 decision으로
   재검토한다.
 - [ ] Linux와 Windows acceptance
-- [ ] Linux packaging 전에 `RUSTSEC-2024-0429` upstream resolution 또는 validated pinned backport 재검토
+- [x] `RUSTSEC-2024-0429` 수정 버전으로 GTK 의존성을 갱신하고 잠금 파일 회귀 검사 추가
 - [ ] optional `jjcat-agent` install/upgrade/remove contract
 
 완료 항목의 검증 범위는 `docs/completed-milestones.md`, 현재 구현 계약은

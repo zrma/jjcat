@@ -248,13 +248,11 @@ notice를 지우지 않게 해 완료된 문구의 영구 잔류를 제거한다
 - 중간 inline rebase checkpoint와 모든 typed confirmation을 제거하고 recoverable
   `Enter`/`Y` 대 irreversible pointer-only execution으로 정리한 단일 preview 확인 정책
 
-## Known Upstream Constraints
+## GTK 의존성
 
-- `RUSTSEC-2024-0429`는 Linux/BSD Tauri/Wry GTK dependency chain의
-  `upstream-linux-transitive` advisory로 허용했으며 해결된 것으로 간주하지 않는다.
-- 현재 source에서 영향을 받는 iterator API의 직접 사용은 확인하지 못했다.
-- `dependency-refresh-or-linux-distribution` 시점에 upstream resolution 또는 검증된
-  pinned backport를 다시 판단한다. 세부 경계는 `SECURITY.md`와 P4 roadmap에 고정했다.
+Tauri 2.13과 GTK 0.19로 갱신해 Linux와 BSD의 `glib` 의존성에서
+`RUSTSEC-2024-0429`를 해결했다. 파일 선택 플러그인 2.9에 맞춰 최소 Rust 버전을
+1.94로 올렸다. 배포 대상은 기존과 같이 Apple Silicon macOS다.
 
 ## Publication Boundary
 

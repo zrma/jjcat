@@ -18,18 +18,12 @@ channel을 요청한다.
 보고에는 synthetic reproduction, 영향 범위와 안전한 최소 설명만 포함한다. 실제 secret,
 private key, 내부 address, 전체 SSH config나 raw diagnostic bundle은 보내지 않는다.
 
-## Known Upstream Advisory
+## Linux와 BSD의 GTK 의존성
 
 [`RUSTSEC-2024-0429`](https://rustsec.org/advisories/RUSTSEC-2024-0429.html)는
-pre-alpha baseline에서 허용한 upstream constraint이며, 해결됐다는 의미가 아니다.
+`glib`의 `VariantStrIter`에 영향을 준다. Tauri 2.13과 GTK 0.19로 갱신하면서
+Linux와 BSD 의존성 트리에서 취약 버전을 제거하고 기존 예외를 해제했다.
 
-- scope: `upstream-linux-transitive`. Linux/BSD desktop build의 Tauri/Wry ->
-  WebKitGTK/GTK3 -> `glib 0.18` dependency chain에 한정된다.
-- reachability: jjcat과 현재 resolve된 Tauri/Wry/GTK source에서는 영향을 받는
-  `VariantStrIter` iterator API의 직접 사용을 확인하지 못했다.
-- current action: P0에서는 `glib`을 fork/vendor하지 않고 최신 호환 Tauri/Wry를 유지한다.
-- mandatory review: `dependency-refresh-or-linux-distribution`. Tauri/Wry dependency를
-  갱신할 때, Linux 배포 전 또는 영향을 받는 API가 reachable해질 때 다시 검토한다.
-- exit condition: upstream stack이 수정된 `glib >= 0.20`으로 이동하거나, jjcat이
-  [upstream fix](https://github.com/gtk-rs/gtk-rs-core/pull/1343)를 바탕으로 고정한
-  backport를 소유하고 검증한다.
+의존성을 갱신하거나 Linux 패키지를 만들기 전에는 `src-tauri/Cargo.lock`에 있는
+모든 `glib` 버전을 확인한다. 저장소 계약 검사는 수정 버전인 0.20.0 이상을 요구한다.
+macOS 빌드에서 사용하지 않는 패키지도 검사 대상이다.
