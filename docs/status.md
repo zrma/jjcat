@@ -254,6 +254,14 @@ Tauri 2.13과 GTK 0.19로 갱신해 Linux와 BSD의 `glib` 의존성에서
 `RUSTSEC-2024-0429`를 해결했다. 파일 선택 플러그인 2.9에 맞춰 최소 Rust 버전을
 1.94로 올렸다. 배포 대상은 기존과 같이 Apple Silicon macOS다.
 
+## Linux 단일 인스턴스 의존성
+
+Linux에서 `tauri-plugin-single-instance`가 요구하는 `zbus` 5는 유지보수가 종료된
+`zbus_names`, `zvariant`, `zvariant_derive`에 의존한다. macOS는 자체 단일 인스턴스
+구현을 사용한다. [플러그인의 zbus 6 전환](https://github.com/tauri-apps/plugins-workspace/pull/3759)이
+정식 버전에 반영되면 플러그인을 갱신하고 `cargo audit`과 Linux에서 두 번째 실행 시
+기존 창이 활성화되는지 확인한다.
+
 ## Publication Boundary
 
 - 현재 content class는 `public`이며 tracked artifact는 remote visibility와 무관하게
