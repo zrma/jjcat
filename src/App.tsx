@@ -94,6 +94,7 @@ import {
   anchoredPopupPosition,
   type PopupPosition,
 } from "./lib/popupPosition";
+import { useMenuDismissal } from "./lib/useMenuDismissal";
 import {
   tabOverflowState,
   tabScrollPage,
@@ -1147,21 +1148,7 @@ function App() {
     whitespaceMode,
   ]);
 
-  useEffect(() => {
-    if (!contextMenu) return;
-    const close = () => setContextMenu(null);
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    window.addEventListener("pointerdown", close);
-    window.addEventListener("resize", close);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("pointerdown", close);
-      window.removeEventListener("resize", close);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [contextMenu]);
+  useMenuDismissal(contextMenu !== null, setContextMenu);
 
   useEffect(() => {
     if (!showAddMenu) return;

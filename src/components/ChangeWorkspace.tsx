@@ -55,6 +55,7 @@ import { virtualRange } from "../lib/virtualization";
 import { historyFoldFocusTarget } from "../lib/historyFocus";
 import { adjacentNavigationIndex } from "../lib/keyboardNavigation";
 import { pointerPopupPosition } from "../lib/popupPosition";
+import { useMenuDismissal } from "../lib/useMenuDismissal";
 import type {
   ChangedFile,
   ChangeRow,
@@ -300,21 +301,7 @@ export function ChangeWorkspace({
     };
   }, [clearSplitterDrag, finishSplitterDrag, updateSplitterDrag]);
 
-  useEffect(() => {
-    if (!changeActionMenu) return;
-    const close = () => setChangeActionMenu(null);
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    window.addEventListener("pointerdown", close);
-    window.addEventListener("resize", close);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("pointerdown", close);
-      window.removeEventListener("resize", close);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [changeActionMenu]);
+  useMenuDismissal(changeActionMenu !== null, setChangeActionMenu);
 
   const menuChange =
     selectedChange?.changeId === changeActionMenu?.changeId
@@ -1643,23 +1630,7 @@ function ChangeFiles({
     setFileContextMenu(null);
   }, [change?.commitId]);
 
-  useEffect(() => {
-    if (!fileContextMenu) return;
-    const close = () => setFileContextMenu(null);
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    window.addEventListener("pointerdown", close);
-    window.addEventListener("resize", close);
-    window.addEventListener("blur", close);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("pointerdown", close);
-      window.removeEventListener("resize", close);
-      window.removeEventListener("blur", close);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [fileContextMenu]);
+  useMenuDismissal(fileContextMenu !== null, setFileContextMenu, { closeOnBlur: true });
 
   const openFileContextMenu = (path: string, x: number, y: number) => {
     onSelectFile(path);

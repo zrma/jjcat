@@ -18,6 +18,7 @@ import {
 import { bridge } from "../bridge";
 import { canSplitChange, mutationLaunchForFileSplit, type MutationLaunch } from "../lib/changeActions";
 import { pointerPopupPosition } from "../lib/popupPosition";
+import { useMenuDismissal } from "../lib/useMenuDismissal";
 import { buildRevisionTree, sortedRevisionChildren, type RevisionTreeNode } from "../lib/revisionTree";
 import type {
   ChangeRow,
@@ -126,23 +127,7 @@ export function RevisionFileTreePanel({
     };
   }, [change.changeId, change.commitId, repositoryId, selectedPath]);
 
-  useEffect(() => {
-    if (!contextMenu) return;
-    const close = () => setContextMenu(null);
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    window.addEventListener("pointerdown", close);
-    window.addEventListener("resize", close);
-    window.addEventListener("blur", close);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("pointerdown", close);
-      window.removeEventListener("resize", close);
-      window.removeEventListener("blur", close);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [contextMenu]);
+  useMenuDismissal(contextMenu !== null, setContextMenu, { closeOnBlur: true });
 
   const root = useMemo(() => buildRevisionTree(tree?.entries ?? []), [tree?.entries]);
   const filePaths = useMemo(
