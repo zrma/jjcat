@@ -27,3 +27,5 @@ __pycache__/
 
 .agents/tmp/
 docs/todo-*/evidence-local/
+
+/output/playwright/
